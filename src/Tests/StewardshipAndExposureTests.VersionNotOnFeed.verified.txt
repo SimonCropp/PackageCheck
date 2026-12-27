@@ -1,0 +1,10 @@
+﻿{
+  Level: Unknown,
+  Findings: [
+    {
+      Rule: PC400,
+      Message: this version is not on nuget.org, so its advisories are not known,
+      IsNote: false
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+﻿--cooldown needs a whole number of days, 1 or more: 0

@@ -1,0 +1,10 @@
+﻿{
+  State: Stalled,
+  Findings: [
+    {
+      Rule: PC304,
+      Message: the latest version has a known High advisory and is more than six months old,
+      IsNote: false
+    }
+  ]
+}

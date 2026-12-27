@@ -1,0 +1,10 @@
+﻿{
+  Level: Declared,
+  Findings: [
+    {
+      Rule: PC205,
+      Message: Source Link points at a different commit from the one the package names,
+      IsNote: false
+    }
+  ]
+}

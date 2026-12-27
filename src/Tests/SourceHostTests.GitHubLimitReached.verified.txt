@@ -1,0 +1,4 @@
+﻿{
+  withToken: GitHub's request limit for this token was reached. Run again later.,
+  withoutToken: GitHub's limit for requests without a token was reached. Set GITHUB_TOKEN, sign in with the GitHub CLI (gh auth login), or pass --no-github.
+}

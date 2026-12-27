@@ -1,0 +1,14 @@
+﻿{
+  missing: {
+    Public: false,
+    Archived: false
+  },
+  created: {
+    Public: true,
+    Archived: false
+  },
+  Requests: [
+    GET https://api.github.com/repos/acme/widget (token, accepts application/vnd.github+json),
+    GET https://api.github.com/repos/acme/widget (token, accepts application/vnd.github+json)
+  ]
+}

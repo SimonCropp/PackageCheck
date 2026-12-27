@@ -1,0 +1,12 @@
+﻿[
+  Acme.Gadget:,
+    - Release: Pass,
+    - Exposure: None,
+    + Release: Hold,
+    +   PC101: owner added since 3.0.0: newcomer,
+    + Exposure: High,
+    +   PC401: High: https://github.com/advisories/GHSA-aaaa-bbbb-cccc,
+    +   PC402: first later version without known advisories: 3.0.2,
+  Acme.Private: new (Unknown, Unknown, Unknown, Unknown),
+  Acme.Retired: no longer present
+]

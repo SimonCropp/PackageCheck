@@ -1,0 +1,20 @@
+﻿{
+  Level: High,
+  Findings: [
+    {
+      Rule: PC401,
+      Message: High: https://github.com/advisories/GHSA-aaaa-bbbb-cccc,
+      IsNote: false
+    },
+    {
+      Rule: PC401,
+      Message: Low: https://github.com/advisories/GHSA-dddd-eeee-ffff,
+      IsNote: false
+    },
+    {
+      Rule: PC402,
+      Message: first later version without known advisories: 1.1.0,
+      IsNote: false
+    }
+  ]
+}

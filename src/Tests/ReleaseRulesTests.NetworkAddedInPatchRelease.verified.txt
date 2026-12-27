@@ -1,0 +1,16 @@
+﻿{
+  Verdict: Hold,
+  ComparedWith: 1.0.0,
+  Findings: [
+    {
+      Rule: PC121,
+      Message: can now use the network, new in a minor or patch release (since 1.0.0),
+      IsNote: false
+    },
+    {
+      Rule: PC120,
+      Message: can now use the file system (since 1.0.0),
+      IsNote: true
+    }
+  ]
+}

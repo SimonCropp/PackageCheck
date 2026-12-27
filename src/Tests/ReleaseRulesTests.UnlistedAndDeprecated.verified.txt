@@ -1,0 +1,16 @@
+﻿{
+  Verdict: Hold,
+  ComparedWith: 1.0.0,
+  Findings: [
+    {
+      Rule: PC151,
+      Message: this version has been unlisted on nuget.org,
+      IsNote: false
+    },
+    {
+      Rule: PC153,
+      Message: this version is deprecated (CriticalBugs; use Acme.Widget2 instead),
+      IsNote: false
+    }
+  ]
+}

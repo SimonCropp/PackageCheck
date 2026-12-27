@@ -1,0 +1,471 @@
+# PackageCheck
+
+Measures the NuGet packages a repository uses and snapshots the result, so a package whose measure changes shows up as a diff in a pull request or a failed scheduled run.
+
+There is no score. A single number hides which of several unrelated things went wrong, and rewards whatever is easy to count. PackageCheck gives four separate answers for each package, each with the findings that decided it:
+
+| Answer | Values | Question |
+| --- | --- | --- |
+| Release | Pass, Hold, Block | Is this version an ordinary release of this package, compared with the version before it? |
+| Integrity | None, Declared, Source linked | How far can the published binaries be traced back to source? |
+| Stewardship | Active, Stable, At risk, Stalled, Ended | Is anything the package needs being left undone? |
+| Exposure | None, Low, Moderate, High, Critical | What is the worst known advisory that affects this version? |
+
+Any answer can also be `Unknown`, which is reported as such and never read as good.
+
+Things that are a matter of policy and not of quality (who can publish the package, its license, what its code is able to do) are recorded as facts next to the answers and not judged.
+
+
+## Running it
+
+```
+dotnet tool install --global PackageCheck.Tool
+packagecheck
+```
+
+With no arguments the current directory is measured. Given directories, each one that is a git repository is measured, and each one that is not is searched for repositories directly inside it:
+
+```
+packagecheck C:\Code\MyRepo
+packagecheck C:\Code\VerifyTests
+packagecheck C:\Code\VerifyTests C:\Code\Other\OneRepo
+```
+
+```
+packagecheck [directories] [options]
+
+--accept             Write the result as the verified snapshot.
+--snapshot <file>    Keep one snapshot for all the repositories in <file>, and none
+                     in the repositories themselves. The name must contain '.verified.'.
+--transitive         Include packages that restored projects pulled in as dependencies
+                     (read from obj/project.assets.json).
+--cooldown <days>    Fail when a version in use was published fewer than <days> days ago.
+--history <count>    Back-test: check the last <count> releases of each package, each against
+                     the release before it, and report how often each release rule fires.
+                     Reads and writes no snapshot. Packages over 25 MB are skipped.
+--no-github          Do not ask GitHub about the source repositories packages name.
+--no-malware-list    Do not look packages up in the OpenSSF list of malicious packages.
+                     A package on the list is then downloaded and read like any other.
+--ignore-malware-report <id>
+                     Set aside one report in that list, such as MAL-2024-11505, for a package
+                     that has been looked at and judged wrongly listed. The package is then
+                     downloaded and read like any other, and the snapshot records that the
+                     report was set aside. Can be given more than once.
+--no-cache           Read every package again, ignoring what was kept from earlier runs.
+--verbose            List every package, not only those that need attention.
+```
+
+GitHub is asked whether the source a package names is really there. It is asked with the token in `GITHUB_TOKEN` or `GH_TOKEN`, or failing those the one the GitHub CLI is signed in with. The token needs no scopes and goes nowhere but `api.github.com`. Without one GitHub allows 60 requests an hour, which is enough for a small repository and not for many. What GitHub says about a repository is used for an hour, and a commit that was found is never asked about again, so a second run inside the hour asks only about what was missing the first time.
+
+Every package, and every package it depends on, is looked up in the [OpenSSF malicious packages](https://github.com/ossf/malicious-packages) list. The list is downloaded whole from osv.dev (one file of about 3 MB, at one fixed address) and searched on the machine, so which packages are in use is not sent anywhere. It is kept between runs: each run asks whether it has changed, and fetches it again only when it has. A package on the list is reported without being downloaded, and fails every run for as long as it is in use.
+
+Exit code 0 means every snapshot matches, 1 means one differs (or a version is inside the cooldown, or a package on the malware list is in use), and 2 means the run could not be completed. When any package cannot be measured, no snapshot is written or compared: a snapshot made from part of the answer would show packages vanishing that have not. The same goes for a malware list that cannot be fetched, which would otherwise read as every package being clean.
+
+The console output is a tally of each answer and a list of the packages that need attention:
+
+```
+72 repositories, 241 package versions
+Looked up in a list of 786 malicious packages: none in use
+
+Release      Pass 233, Hold 8
+Integrity    Source linked 141, Declared 66, None 34
+Stewardship  Active 228, Stable 12, At risk 1
+Exposure     None 241
+
+Needs attention:
+  Serilog.Sinks.File 8.0.0: Hold, Source linked, Active, None
+    PC142: source repository changed since 7.0.0: was https://github.com/serilog/serilog-sinks-file, now https://github.com/serilog/serilog
+```
+
+
+## The snapshot
+
+Each repository gets a `packagecheck.verified.md` at its root, which is committed. It works the way a [Verify](https://github.com/VerifyTests/Verify) snapshot does:
+
+ * When the measures match the file, the run passes.
+ * When they differ, the new text is written to `packagecheck.received.md` beside it, the differences are printed package by package, and the run fails.
+ * `packagecheck --accept` writes the new text as the verified file.
+
+`*.received.*` belongs in `.gitignore`.
+
+One thing accepting does not settle. A package on the malware list is written into the snapshot like anything else, and the run goes on failing until the package is no longer in use:
+
+```
+Alpha: matches the snapshot
+
+Listed as malicious:
+  Acme.Gadget 3.0.1: this version is listed as malicious (MAL-2026-10)
+The run fails for as long as these are in use, whatever the snapshot says.
+```
+
+The list has had wrong entries. The way past one is to set that one report aside, by its id:
+
+```
+packagecheck --ignore-malware-report MAL-2026-10
+```
+
+The package is then downloaded, read and measured like any other, and its section in the snapshot says so:
+
+```md
+- Release: Hold
+  - PC115: this version is named in a malware report that has been set aside (MAL-2026-10)
+```
+
+It is the report that is set aside and not the package, so a second report against the same package is still heard. The option belongs in the workflow file, where it is reviewed like any other change. Each run names the reports set aside, and says when one of them names nothing in use any more and can be dropped:
+
+```
+Looked up in a list of 786 malicious packages: none in use
+Malware reports set aside: MAL-2026-10
+Set aside, and naming nothing in use: MAL-2024-11505
+```
+
+**Version numbers are left out of the snapshot.** A version bump that leaves the measure of a package alone does not touch the file, so routine Dependabot pull requests pass without anyone accepting anything. Only a changed measure fails the build:
+
+```
+Alpha: differs from the snapshot. Run again with --accept to keep C:\Code\Alpha\packagecheck.received.md
+    Acme.Gadget:
+      - Release: Pass
+      - Run-time code can: nothing notable
+      + Release: Hold
+      +   PC121: can now use the network, new in a minor or patch release (since 3.0.0)
+      + Run-time code can: use the network
+```
+
+A section of the snapshot looks like this:
+
+```md
+## Serilog.Sinks.File
+
+- Release: Hold
+  - PC142: source repository changed since 7.0.0: was https://github.com/serilog/serilog-sinks-file, now https://github.com/serilog/serilog
+- Integrity: Source linked
+- Stewardship: Active
+- Exposure: None
+- Owners: serilog
+- Author signature: none
+- License: Apache-2.0
+- Source: https://github.com/serilog/serilog
+- Build-time code: none
+- Run-time code can: use the file system
+- Depends on: Serilog
+```
+
+The file ends with every nuget.org account that can publish one of the packages listed: the full set of publishers the repository trusts.
+
+To keep one snapshot for many repositories, pass `--snapshot`. Each package then also lists the repositories that use it, and nothing is written into the repositories themselves:
+
+```
+packagecheck C:\Code\VerifyTests --snapshot C:\Code\Measures\verifytests.verified.md
+```
+
+
+## Getting told when a measure changes
+
+A measure changes for two reasons, and each needs its own trigger.
+
+**A version was bumped.** Run PackageCheck in the pull request build. A bump that changes a measure then fails the build, which also stops any workflow that merges Dependabot pull requests once the build is green.
+
+```yaml
+      - name: Check packages
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          dotnet tool install --global PackageCheck.Tool
+          packagecheck
+
+      - name: Upload received on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: received
+          path: '**/*.received.*'
+```
+
+**Nothing in the repository changed.** An advisory is published against a version already in use, a package is reported as malicious, a package is deprecated, a version is unlisted. Only a scheduled run sees those:
+
+```yaml
+name: PackageCheck
+
+on:
+  schedule:
+    - cron: '0 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      # Facts about a package version never change, so they are kept between runs.
+      # The malware list is kept there too, and fetched again only when it has changed.
+      # No package file is kept, there or anywhere else.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.packagecheck
+          key: packagecheck-${{ github.run_id }}
+          restore-keys: packagecheck-
+
+      - run: dotnet tool install --global PackageCheck.Tool
+
+      - run: packagecheck
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+```
+
+GitHub sends the failure of a scheduled workflow to whoever last changed its schedule.
+
+To watch every repository of an organization from one place, check them out side by side and keep one snapshot in the repository that holds the workflow:
+
+```yaml
+      - uses: actions/checkout@v7
+
+      - name: Clone every repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir repositories
+          gh repo list VerifyTests --no-archived --source --limit 200 --json nameWithOwner --jq '.[].nameWithOwner' |
+            while read -r name; do gh repo clone "$name" "repositories/${name#*/}" -- --depth 1; done
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - run: dotnet tool install --global PackageCheck.Tool
+
+      - run: packagecheck repositories --snapshot measures.verified.md
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+```
+
+For a set of repositories that share most of their packages, prefer this to a snapshot in each. One event (an owner added to a test framework, say) changes the measure of one package, and with a snapshot per repository that is a failed build and an accepted snapshot in every repository that uses it.
+
+
+## Which packages are measured
+
+The packages a repository asks for by name, read from its files without a build or a restore:
+
+ * `PackageVersion`, `PackageReference`, `GlobalPackageReference`, `PackageDownload` and `DotNetCliToolReference` items, and `VersionOverride`, in `Directory.Packages.props`, project files, `.props` and `.targets`
+ * MSBuild SDKs named by `Sdk="Name/Version"`, `<Sdk>` elements and `msbuild-sdks` in `global.json`
+ * tools in `dotnet-tools.json`
+
+A version given as a property (`Version="$(VerifyVersion)"`) is resolved when the property is set in one of those files. A version range is measured at its lower bound. A package whose version cannot be worked out is reported and not measured.
+
+`--transitive` adds every package in `obj/project.assets.json` for projects that have been restored.
+
+A package used at several versions gets one section when the versions measure the same. When they differ, each gets its own section headed with its version, and that is the one case where a version number is in the snapshot.
+
+
+## The answers
+
+
+### Release
+
+Each version is compared with the version of the same package that came before it: the highest listed version below it that was already out when it was published. A package is judged against its own history, not against other packages, so a build-time code generator is not held for containing build-time code, only for gaining it.
+
+`Hold` means a person should look before the version is adopted. `Block` means two findings arrived together that have no ordinary explanation. Notes are shown with `--verbose` and are not part of the snapshot.
+
+| Rule | Finding | |
+| --- | --- | --- |
+| PC101 | A nuget.org owner was added | Hold |
+| PC102 | Every owner was replaced | Hold |
+| PC103 | The author signature was dropped | Hold |
+| PC104 | The author signing certificate changed | Hold |
+| PC105 | An owner was removed | Note |
+| PC106 | The id starts with `Microsoft.` but the package is neither owned nor signed by Microsoft | Hold |
+| PC107 | The id mixes Latin letters with Cyrillic, Greek or Armenian ones, which lets it pass for another package's id | Block |
+| PC108 | The version is on the malware list, or the package is on it and gone from nuget.org. The package is not downloaded or read | Block |
+| PC109 | Other versions of the package are on the malware list, and this one is not | Hold |
+| PC110 | The package depends on one that is on the malware list, and no version of that dependency is left that is not listed | Block |
+| PC114 | The package depends on one that has some versions on the malware list | Hold |
+| PC115 | The package, or one it depends on, is named in a malware report that has been set aside with `--ignore-malware-report` | Hold |
+| PC111 | Build-time code was added (MSBuild files, tasks, analyzers, install scripts). MSBuild files that can only write a warning, error or message to the build log do not count | Hold |
+| PC112 | Build files can now run commands, download files or compile inline code | Hold |
+| PC113 | Tools and build code can now use the network, start processes, load assemblies or call native code | Hold |
+| PC120 | Run-time code gained a capability | Note |
+| PC121 | Run-time code can now use the network, start processes, load assemblies or call native code, in a minor or patch release | Hold |
+| PC122 | Native binaries were added in a minor or patch release | Hold |
+| PC123 | The code is obfuscated and was not before | Hold |
+| PC124 | Native binaries were added | Note |
+| PC130 | A dependency was added | Note |
+| PC131 | A dependency was added that first appeared less than 30 days before the release | Hold |
+| PC132 | A dependency was added that is not on nuget.org | Hold |
+| PC141 | The version is less traceable to source than the one before | Hold |
+| PC142 | The source repository changed | Hold |
+| PC151 | The version has been unlisted | Hold |
+| PC152 | The version is no longer on nuget.org, though the package is | Block |
+| PC153 | The version is deprecated | Hold |
+| PC161 | First release in more than two years | Note |
+| PC190 | Who publishes the package (owners, signer or source repository) and what its code can do both changed in one release | Block |
+| PC100 | There is no earlier version to compare with | Note |
+| PC001 | The package is not on nuget.org | Unknown |
+| PC003 | The package could not be read | Unknown |
+
+Owners are read from the nuget.org repository signature inside each package, which records who owned the package when that version was published. That is what makes "an owner was added" answerable for a past release.
+
+What code can do is found by following calls from the public surface of each assembly, so code that is compiled in but never reached (an embedded polyfill, for example) does not count. Calls made only through reflection are not seen.
+
+PC108, PC109, PC110, PC114 and PC115 are not about what a release changed. They hold for as long as the list says so, and PC109 turns up on the day a report is filed against any version of a package in use. A report that has been withdrawn is ignored. A listed version is never read, so the release after it is compared with the last release that is not listed.
+
+PC108 and PC110 mean that using the package is using malware, and they are the one thing a snapshot does not make acceptable: the run fails every time, accepted or not. PC109 and PC114 say only that malware is near, and are looked at once and accepted like any other Hold. PC115 is the record of a report someone chose to set aside. It stays in the snapshot for as long as the report stands, so the snapshot changes on the day the report is withdrawn.
+
+
+### Integrity
+
+A ladder, from a claim about the source to evidence for it.
+
+| Level | Meaning |
+| --- | --- |
+| None | The package does not name both a source repository and a commit |
+| Declared | It names a repository and a commit, and that is all there is to go on |
+| Source linked | Symbols exist for every assembly and carry Source Link, the build is deterministic, and where the package names a commit, Source Link names the same one |
+
+| Rule | Finding |
+| --- | --- |
+| PC201 | The package does not name a repository, or a commit |
+| PC202 | The package has no assemblies to trace |
+| PC203 | Symbols are missing |
+| PC204 | Source Link is missing |
+| PC205 | Source Link points at a different commit from the one the package names |
+| PC206 | The build is not deterministic |
+| PC207 | The repository the package names is not public or no longer exists. The level is Declared at most |
+| PC208 | The commit the package names is not in the repository it names. The level is None: a claim that is contradicted is worth less than no claim |
+| PC209 | The package is on the malware list, so it was not read. The level is Unknown |
+
+PC207 and PC208 come from asking GitHub, and are asked only of packages that name a repository there. GitHub serves a commit that exists only in a fork through the repository it was forked from, so "the commit is there" does not prove it was ever on a branch of that repository.
+
+nuget.org does not publish build provenance attestations, so there is no level above Source linked yet. Trusted Publishing proves who pushed a package, not what it was built from.
+
+
+### Stewardship
+
+Not a measure of how often a package is released. A finished library that needs nothing is `Stable`, and that is a good answer.
+
+| State | Meaning |
+| --- | --- |
+| Active | A listed version was published in the last two years, and nothing is outstanding |
+| Stable | No recent release, and nothing is outstanding |
+| At risk | PC303: the latest version has a known advisory, and no fixed release yet. PC306: the repository the latest version names is not public or no longer exists |
+| Stalled | PC304: the latest version has a known advisory and is more than six months old |
+| Ended | PC301: every version is unlisted. PC302: the latest version is deprecated. PC305: the repository the latest version names has been archived |
+
+The repository asked about is the one the latest version names, not the one named by an older version still in use: a package that moved out of a repository since archived has not ended.
+
+
+### Exposure
+
+The advisories nuget.org lists against the version in use (PC401), and the first later version without any (PC402), or that there is none (PC403).
+
+A version on the malware list is `Critical` whatever nuget.org says of it, with a link to each report (PC404).
+
+
+## How the rules were tested
+
+Numbers from December 2026. `packagecheck --history` repeats the first of these on any set of repositories.
+
+
+### Ordinary releases
+
+The last six releases of each of the 222 packages the [VerifyTests](https://github.com/VerifyTests) repositories use (those under 25 MB), each compared with the release before it: 1,306 releases. None is known to be malicious, so every one that was held is a false alarm.
+
+| | Releases | |
+| --- | --- | --- |
+| Held or blocked | 52 | 4.0% |
+| Blocked | 2 | 0.15% |
+
+41 of the 222 packages had at least one.
+
+| Rule | Releases | What they were |
+| --- | --- | --- |
+| PC111 | 16 | Packages starting to ship MSBuild files, analyzers or build tasks |
+| PC101 | 14 | Mostly an organization account added beside a person's, or one account added across a family of packages |
+| PC141 | 11 | Releases that stopped publishing symbols, lost Source Link or determinism, or named a commit that is not in the repository |
+| PC142 | 7 | Repositories split, merged, or transferred to another owner |
+| PC113, PC121 | 4 each | |
+| PC102, PC104 | 2 each | An account renamed, a certificate reissued under a new name |
+| PC112, PC131 | 1 each | |
+
+Both blocks (PC190) were a package handed to a new maintainer who added build tasks in the same release.
+
+How often that comes up depends on how often the packages release: at six releases a year each, 240 packages give about one held release a week. Each is one change to the snapshot when it arrives, and one more when the next release passes again.
+
+
+### The one incident that can still be downloaded
+
+Moq 4.20.0 (August 2023), which added SponsorLink, a closed-source analyzer that ran in every consumer's build. Judged only on what was in the package on the day: an owner added, the source repository changed, analyzers added. `Block`.
+
+
+### Known malware
+
+The [OpenSSF malicious packages](https://github.com/ossf/malicious-packages) list names 786 NuGet packages.
+
+ * 769 no longer exist on nuget.org at all.
+ * Of the 17 that do, 16 are flagged in every version.
+ * One is a single flagged version of an established package, and that version has been deleted.
+
+Almost all known NuGet malware, then, is a package that was new, not a bad release of a package people already used. Comparing a release with the one before it has nothing to work with there. What does apply:
+
+ * A package new to a repository is a new section in the snapshot, which fails the build until someone accepts it.
+ * 513 of the 786 ids mix Latin letters with Cyrillic or Armenian ones (PC107).
+ * A version deleted from under a repository that uses it is PC152.
+ * Every package is looked up in the list itself (PC108, PC109, PC110, PC114).
+
+Run over a repository that names three of the listed packages (one deleted from nuget.org, two still there with every version unlisted), all three come back `Block` and `Critical`, nothing of them is downloaded, and the run fails whether or not the snapshot has been accepted. None of the 241 package versions the VerifyTests repositories use, nor anything those depend on, is on the list.
+
+
+## Limits
+
+ * nuget.org only. A package from another feed is reported as `Unknown`.
+ * The release check compares a version with the one before it, so it has nothing to say about a package that is new. See the back-test above for why that matters.
+ * The malware list holds what has been reported, which trails what has been published. Most of what it names was deleted from nuget.org around the time it was listed, and a restore of those fails anyway. What the lookup adds is the listed package that can still be restored, and the report filed against a package already in use.
+ * Setting a malware report aside, or turning the list off, has the package it names downloaded and read on the machine that runs PackageCheck. Reading a package runs nothing in it and keeps no copy of it: the download goes to a temporary file that is deleted once it has been read, and not into NuGet's own cache.
+ * Dependencies are looked up in the malware list by id, one level down. With `--transitive` every package a restored project pulled in is looked up at the version it resolved to.
+ * No check that the files in the package come from the commit it names. Source linked means the package is consistent with its own claims, and that GitHub has the commit.
+ * Source repositories are asked about on GitHub only. A repository on another host is taken at its word.
+ * Obfuscation is detected by a heuristic that misses most commercial obfuscators.
+ * Capabilities reached only through reflection, or only by friend assemblies, are not seen.
+
+
+## The library
+
+The tool is a thin layer over the `PackageCheck` package.
+
+```cs
+using var feed = new NuGetFeed(cacheDirectory: FactsCache.DefaultDirectory);
+using var gitHub = new GitHubSourceHost(Environment.GetEnvironmentVariable("GITHUB_TOKEN"), FactsCache.DefaultDirectory);
+using var malware = new OpenSsfMalwareList(FactsCache.DefaultDirectory);
+var checker = new PackageChecker(feed, FactsCache.Default, host: gitHub, malware: malware);
+
+var measure = await checker.Check("Serilog.Sinks.File", "8.0.0");
+
+Console.WriteLine(measure.Release.Verdict);
+foreach (var finding in measure.Release.Findings)
+{
+    Console.WriteLine($"{finding.Rule}: {finding.Message}");
+}
+```
+
+`SnapshotRenderer.Render` turns measures into the snapshot text, and `SnapshotStore.Compare` does the verified and received file handling. `MalwareExemptions` wraps a malware list to set named reports aside, and `measure.MalwareFindings()` gives the findings that no snapshot makes acceptable.
+
+Facts read from a package version never change, so they are kept in `.packagecheck` in the user profile. Answers that drift (stewardship, exposure, whether a version is still listed or has been reported as malicious) are worked out on every run.
+
+Three kinds of download are kept there as well, by [Replicant](https://github.com/SimonCropp/Replicant), each in a folder of its own under `http-1`:
+
+| Kept | Asked for again |
+| --- | --- |
+| The malware list | Every run asks whether it has changed. The 3 MB is fetched again only when it has |
+| What GitHub says about a repository | Used for an hour, after which GitHub is asked whether it still holds |
+| The nuspec of a version not restored on the machine | Used for 30 days: a published version does not change |
+
+GitHub's answer depends on the token it was asked with, so an answer is kept for each token, told apart by a hash and never by the token. A CI job gets a new token every run, so there the kept GitHub answers save nothing.
+
+Package files are not kept at all. A version that is not already in the global packages folder is downloaded to a temporary file, read, and deleted, and no copy goes into NuGet's own cache. What NuGet's client does keep there, as it does for a restore, is the list of each package's versions. `--no-cache` uses nothing in `.packagecheck` and puts nothing there.

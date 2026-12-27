@@ -1,0 +1,11 @@
+﻿{
+  Verdict: Block,
+  ComparedWith: 1.0.0,
+  Findings: [
+    {
+      Rule: PC152,
+      Message: this version is not on nuget.org, though the package is,
+      IsNote: false
+    }
+  ]
+}

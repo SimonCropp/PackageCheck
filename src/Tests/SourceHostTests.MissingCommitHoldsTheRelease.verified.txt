@@ -1,0 +1,23 @@
+﻿{
+  Release: {
+    Verdict: Hold,
+    ComparedWith: 1.0.0,
+    Findings: [
+      {
+        Rule: PC141,
+        Message: traceability to source dropped since 1.0.0: was Declared, now None,
+        IsNote: false
+      }
+    ]
+  },
+  Integrity: {
+    Level: None,
+    Findings: [
+      {
+        Rule: PC208,
+        Message: the commit the package names is not in the repository it names,
+        IsNote: false
+      }
+    ]
+  }
+}

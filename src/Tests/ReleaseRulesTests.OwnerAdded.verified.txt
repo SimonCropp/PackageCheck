@@ -1,0 +1,11 @@
+﻿{
+  Verdict: Hold,
+  ComparedWith: 1.0.0,
+  Findings: [
+    {
+      Rule: PC101,
+      Message: owner added since 1.0.0: newcomer,
+      IsNote: false
+    }
+  ]
+}

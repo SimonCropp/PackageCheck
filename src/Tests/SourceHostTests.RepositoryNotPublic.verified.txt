@@ -1,0 +1,27 @@
+﻿{
+  sourceLinked: {
+    Level: Declared,
+    Findings: [
+      {
+        Rule: PC207,
+        Message: the source repository the package names is not public or no longer exists,
+        IsNote: false
+      }
+    ]
+  },
+  declared: {
+    Level: Declared,
+    Findings: [
+      {
+        Rule: PC202,
+        Message: the package has no assemblies to trace,
+        IsNote: false
+      },
+      {
+        Rule: PC207,
+        Message: the source repository the package names is not public or no longer exists,
+        IsNote: false
+      }
+    ]
+  }
+}

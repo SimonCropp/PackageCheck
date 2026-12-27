@@ -1,0 +1,49 @@
+﻿{
+  accepted: {
+    Exit: 1,
+    Output:
+1 repository, 1 package version
+Looked up in a list of 2 malicious packages: 1 in use
+
+Release      Block 1
+Integrity    Declared 1
+Stewardship  Active 1
+Exposure     None 1
+
+Needs attention:
+  Acme.App 1.0.0: Block, Declared, Active, None
+    PC114: depends on Acme.Gadget, some versions of which are listed as malicious (MAL-2026-10)
+    PC110: depends on Acme.Vanished, which is listed as malicious (MAL-2026-11)
+
+Alpha: first snapshot written to {root}/Alpha/packagecheck.verified.md
+    1 package measured
+
+Listed as malicious:
+  Acme.App 1.0.0: depends on Acme.Vanished, which is listed as malicious (MAL-2026-11)
+The run fails for as long as these are in use, whatever the snapshot says.
+
+  },
+  afterAccepting: {
+    Exit: 1,
+    Output:
+1 repository, 1 package version
+Looked up in a list of 2 malicious packages: 1 in use
+
+Release      Block 1
+Integrity    Declared 1
+Stewardship  Active 1
+Exposure     None 1
+
+Needs attention:
+  Acme.App 1.0.0: Block, Declared, Active, None
+    PC114: depends on Acme.Gadget, some versions of which are listed as malicious (MAL-2026-10)
+    PC110: depends on Acme.Vanished, which is listed as malicious (MAL-2026-11)
+
+Alpha: matches the snapshot
+
+Listed as malicious:
+  Acme.App 1.0.0: depends on Acme.Vanished, which is listed as malicious (MAL-2026-11)
+The run fails for as long as these are in use, whatever the snapshot says.
+
+  }
+}

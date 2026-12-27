@@ -1,0 +1,10 @@
+﻿{
+  State: Ended,
+  Findings: [
+    {
+      Rule: PC302,
+      Message: the latest version is deprecated (Legacy; use Acme.Widget2 instead),
+      IsNote: false
+    }
+  ]
+}

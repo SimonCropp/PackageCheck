@@ -1,0 +1,10 @@
+﻿{
+  Level: Declared,
+  Findings: [
+    {
+      Rule: PC203,
+      Message: no symbols are published,
+      IsNote: false
+    }
+  ]
+}

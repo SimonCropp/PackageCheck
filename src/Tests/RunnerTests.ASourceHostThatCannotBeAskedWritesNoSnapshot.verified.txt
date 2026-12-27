@@ -1,0 +1,10 @@
+﻿{
+  Exit: 2,
+  Output:
+1 repository, 2 package versions
+
+Could not measure:
+  Acme.Gadget 3.0.1, Acme.Widget 1.1.0: The request limit was reached.
+No snapshot was written or compared.
+
+}

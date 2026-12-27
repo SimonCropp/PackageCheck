@@ -1,0 +1,11 @@
+﻿{
+  Verdict: Pass,
+  ComparedWith: 1.0.0,
+  Findings: [
+    {
+      Rule: PC130,
+      Message: new dependency since 1.0.0: Acme.Core,
+      IsNote: true
+    }
+  ]
+}

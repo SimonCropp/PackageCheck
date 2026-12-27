@@ -1,0 +1,392 @@
+namespace PackageCheck;
+
+record NewDependency(string Id, bool OnFeed, DateTimeOffset? FirstPublished);
+
+record ReleaseInput(string Version)
+{
+    /// <summary>
+    /// The id as the consuming project spells it.
+    /// </summary>
+    public string? Id { get; init; }
+
+    public VersionInfo? Current { get; init; }
+
+    public VersionInfo? Previous { get; init; }
+
+    public PackageFacts? Facts { get; init; }
+
+    public PackageFacts? PreviousFacts { get; init; }
+
+    public IntegrityLevel Integrity { get; init; } = IntegrityLevel.Unknown;
+
+    public IntegrityLevel PreviousIntegrity { get; init; } = IntegrityLevel.Unknown;
+
+    public IReadOnlyList<NewDependency> NewDependencies { get; init; } = [];
+
+    /// <summary>
+    /// Malware reports that name this version. The package is then not read, so nothing in it is compared.
+    /// </summary>
+    public IReadOnlyList<MalwareReport> Malicious { get; init; } = [];
+
+    /// <summary>
+    /// Malware reports that name other versions of the package, and not this one.
+    /// </summary>
+    public IReadOnlyList<MalwareReport> MaliciousVersions { get; init; } = [];
+
+    /// <summary>
+    /// Malware reports that name the package and have been set aside. They decide nothing and are
+    /// written down.
+    /// </summary>
+    public IReadOnlyList<MalwareReport> SetAside { get; init; } = [];
+
+    public IReadOnlyList<MaliciousDependency> MaliciousDependencies { get; init; } = [];
+}
+
+/// <summary>
+/// Judges a version against the one before it. What a package is able to do is never held against it:
+/// only a change in who publishes it, or in what its code can do, is.
+/// </summary>
+static class ReleaseRules
+{
+    // The capabilities that a hijacked release needs and an ordinary minor release rarely gains
+    static readonly Capability[] gated =
+    [
+        Capability.Network,
+        Capability.Processes,
+        Capability.AssemblyLoading,
+        Capability.NativeCalls
+    ];
+
+    static readonly TimeSpan youngDependency = TimeSpan.FromDays(30);
+    static readonly TimeSpan dormancy = TimeSpan.FromDays(730);
+
+    /// <summary>
+    /// The listed version just below the given one that was already out when it was published. A stable
+    /// version is compared with a stable one when there is one.
+    /// </summary>
+    public static VersionInfo? FindPrevious(IReadOnlyList<VersionInfo> versions, string version)
+    {
+        var current = NuGetVersion.Parse(version);
+        var all = versions
+            .Select(_ => (Info: _, Version: NuGetVersion.Parse(_.Version)))
+            .ToList();
+        // A servicing release of an older line (8.0.22) can come out after a newer line starts (9.0.0),
+        // and is then not what 9.0.0 followed
+        var published = all.FirstOrDefault(_ => _.Version == current).Info?.Published;
+        var earlier = all
+            .Where(_ => _.Info.Listed)
+            .Where(_ => _.Version < current)
+            .Where(_ => published == null || _.Info.Published == null || _.Info.Published <= published)
+            .OrderBy(_ => _.Version)
+            .ToList();
+        if (earlier.Count == 0)
+        {
+            return null;
+        }
+
+        if (!current.IsPrerelease)
+        {
+            var stable = earlier.LastOrDefault(_ => !_.Version.IsPrerelease);
+            if (stable.Info != null)
+            {
+                return stable.Info;
+            }
+        }
+
+        return earlier[^1].Info;
+    }
+
+    public static ReleaseCheck Evaluate(ReleaseInput input)
+    {
+        var findings = new List<Finding>();
+        var blocked = false;
+        var publisherChanged = false;
+        var executionChanged = false;
+
+        void Hold(string rule, string message) =>
+            findings.Add(new(rule, message));
+
+        void Note(string rule, string message) =>
+            findings.Add(
+                new(rule, message)
+                {
+                    IsNote = true
+                });
+
+        ReleaseCheck Result()
+        {
+            var verdict = ReleaseVerdict.Pass;
+            if (blocked)
+            {
+                verdict = ReleaseVerdict.Block;
+            }
+            else if (findings.Any(_ => !_.IsNote))
+            {
+                verdict = input.Facts == null ? ReleaseVerdict.Unknown : ReleaseVerdict.Hold;
+            }
+
+            return new(verdict, input.PreviousFacts?.Version, findings);
+        }
+
+        if (input.Id != null && IdRules.Evaluate(input.Id) is { } spelling)
+        {
+            blocked = true;
+            findings.Add(spelling);
+        }
+
+        if (input.Malicious.Count > 0)
+        {
+            blocked = true;
+            findings.Add(MalwareRules.Release(input.Malicious, true));
+        }
+        else if (input.MaliciousVersions.Count > 0)
+        {
+            // A standing fact about the package: one of its releases was malicious, so the others are
+            // worth one look. It also turns up the day a report is filed against a package in use.
+            Hold("PC109", $"other versions of this package are listed as malicious ({MalwareRules.Ids(input.MaliciousVersions)})");
+        }
+
+        if (input.Malicious.Count == 0 && input.SetAside.Count > 0)
+        {
+            findings.Add(MalwareRules.SetAside(input.SetAside, input.Version));
+        }
+
+        var current = input.Current;
+        if (current == null)
+        {
+            blocked = true;
+            Hold("PC152", "this version is not on nuget.org, though the package is");
+        }
+        else
+        {
+            if (!current.Listed)
+            {
+                Hold("PC151", "this version has been unlisted on nuget.org");
+            }
+
+            if (current.Deprecation != null)
+            {
+                Hold("PC153", $"this version is deprecated ({current.Deprecation})");
+            }
+        }
+
+        // Not read on purpose, so there is nothing in it to compare and no failure to read it to report
+        if (input.Malicious.Count > 0)
+        {
+            return Result();
+        }
+
+        var facts = input.Facts;
+        if (facts == null)
+        {
+            Hold("PC003", "the package could not be read, so nothing in it was compared");
+            return Result();
+        }
+
+        foreach (var dependency in input.MaliciousDependencies.OrderBy(_ => _.Id, StringComparer.OrdinalIgnoreCase))
+        {
+            if (dependency.SetAside.Count > 0)
+            {
+                findings.Add(MalwareRules.SetAside(dependency));
+            }
+
+            if (dependency.Reports.Count == 0)
+            {
+                continue;
+            }
+
+            var reports = MalwareRules.Ids(dependency.Reports);
+            if (dependency.EveryVersion)
+            {
+                blocked = true;
+                Hold("PC110", $"depends on {dependency.Id}, which is listed as malicious ({reports})");
+            }
+            else
+            {
+                // Which version of the dependency a build gets is not known here, so this is a different
+                // finding from the one above and not a milder form of it
+                Hold("PC114", $"depends on {dependency.Id}, some versions of which are listed as malicious ({reports})");
+            }
+        }
+
+        // A standing fact, not a change: the name claims a publisher that the package does not come from.
+        // nuget.org reserves the prefix now, but packages published before it did keep their ids.
+        if (facts.Id.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase) &&
+            facts.Owners.Count > 0 &&
+            !facts.Owners.Contains("Microsoft", StringComparer.OrdinalIgnoreCase) &&
+            (facts.AuthorSigner == null || !facts.AuthorSigner.Contains("Microsoft", StringComparison.OrdinalIgnoreCase)))
+        {
+            Hold("PC106", $"the id starts with Microsoft. but the package is neither owned nor signed by Microsoft (owners: {Join(facts.Owners)})");
+        }
+
+        var previous = input.PreviousFacts;
+        if (previous == null)
+        {
+            Note(
+                "PC100",
+                input.Previous == null
+                    ? "no earlier version to compare with"
+                    : $"version {input.Previous.Version} could not be read, so nothing was compared");
+            return Result();
+        }
+
+        var since = $"since {previous.Version}";
+
+        if (facts.Owners.Count > 0 && previous.Owners.Count > 0)
+        {
+            var added = facts.Owners.Except(previous.Owners, StringComparer.OrdinalIgnoreCase).ToList();
+            var removed = previous.Owners.Except(facts.Owners, StringComparer.OrdinalIgnoreCase).ToList();
+            if (added.Count > 0)
+            {
+                publisherChanged = true;
+                if (removed.Count == previous.Owners.Count)
+                {
+                    Hold("PC102", $"every owner replaced {since}: was {Join(previous.Owners)}, now {Join(facts.Owners)}");
+                }
+                else
+                {
+                    Hold("PC101", $"owner added {since}: {Join(added)}");
+                }
+            }
+            else if (removed.Count > 0)
+            {
+                Note("PC105", $"owner removed {since}: {Join(removed)}");
+            }
+        }
+
+        if (previous.AuthorSigner != null && facts.AuthorSigner == null)
+        {
+            publisherChanged = true;
+            Hold("PC103", $"author signature dropped {since} (was signed by {previous.AuthorSigner})");
+        }
+        else if (previous.AuthorSigner != null && !string.Equals(previous.AuthorSigner, facts.AuthorSigner, StringComparison.Ordinal))
+        {
+            publisherChanged = true;
+            Hold("PC104", $"author signing certificate changed {since}: was {previous.AuthorSigner}, now {facts.AuthorSigner}");
+        }
+
+        if (previous.Repository != null &&
+            facts.Repository != null &&
+            !string.Equals(previous.Repository, facts.Repository, StringComparison.OrdinalIgnoreCase))
+        {
+            publisherChanged = true;
+            Hold("PC142", $"source repository changed {since}: was {previous.Repository}, now {facts.Repository}");
+        }
+
+        var hooksAdded = facts.BuildHooks.Except(previous.BuildHooks).ToList();
+        if (hooksAdded.Count > 0)
+        {
+            executionChanged = true;
+            Hold("PC111", $"build-time code added {since}: {Join(hooksAdded)}");
+        }
+
+        var actionsAdded = facts.BuildActions.Except(previous.BuildActions).ToList();
+        if (actionsAdded.Count > 0)
+        {
+            executionChanged = true;
+            Hold("PC112", $"build files can now {Join(actionsAdded)} ({since})");
+        }
+
+        var toolsAdded = facts.ToolCapabilities.Except(previous.ToolCapabilities).Where(gated.Contains).ToList();
+        if (toolsAdded.Count > 0)
+        {
+            executionChanged = true;
+            Hold("PC113", $"tools and build code can now {Describe(toolsAdded)} ({since})");
+        }
+
+        var breaking = IsBreakingStep(previous.Version, facts.Version);
+        var capabilitiesAdded = facts.RuntimeCapabilities.Except(previous.RuntimeCapabilities).ToList();
+        var gatedAdded = breaking ? [] : capabilitiesAdded.Where(gated.Contains).ToList();
+        if (gatedAdded.Count > 0)
+        {
+            executionChanged = true;
+            Hold("PC121", $"can now {Describe(gatedAdded)}, new in a minor or patch release ({since})");
+        }
+
+        var otherAdded = capabilitiesAdded.Except(gatedAdded).ToList();
+        if (otherAdded.Count > 0)
+        {
+            Note("PC120", $"can now {Describe(otherAdded)} ({since})");
+        }
+
+        if (facts.NativeBinaries && !previous.NativeBinaries)
+        {
+            if (breaking)
+            {
+                Note("PC124", $"native binaries added {since}");
+            }
+            else
+            {
+                executionChanged = true;
+                Hold("PC122", $"native binaries added in a minor or patch release ({since})");
+            }
+        }
+
+        if (facts.Obfuscated && !previous.Obfuscated)
+        {
+            executionChanged = true;
+            Hold("PC123", $"code is obfuscated, and was not in {previous.Version}");
+        }
+
+        foreach (var dependency in input.NewDependencies.OrderBy(_ => _.Id, StringComparer.OrdinalIgnoreCase))
+        {
+            if (!dependency.OnFeed)
+            {
+                executionChanged = true;
+                Hold("PC132", $"new dependency {dependency.Id} is not on nuget.org");
+            }
+            else if (current?.Published is { } published &&
+                     dependency.FirstPublished is { } first &&
+                     published - first < youngDependency)
+            {
+                executionChanged = true;
+                Hold("PC131", $"new dependency {dependency.Id} first appeared less than 30 days before this release");
+            }
+            else
+            {
+                Note("PC130", $"new dependency {since}: {dependency.Id}");
+            }
+        }
+
+        if (IntegrityRules.Rank(input.Integrity) < IntegrityRules.Rank(input.PreviousIntegrity))
+        {
+            Hold(
+                "PC141",
+                $"traceability to source dropped {since}: was {MeasureText.Describe(input.PreviousIntegrity)}, now {MeasureText.Describe(input.Integrity)}");
+        }
+
+        if (current?.Published is { } released &&
+            input.Previous?.Published is { } before &&
+            released - before > dormancy)
+        {
+            Note("PC161", "first release in more than two years");
+        }
+
+        if (publisherChanged && executionChanged)
+        {
+            blocked = true;
+            Hold("PC190", "who publishes the package and what its code can do both changed in this one release");
+        }
+
+        return Result();
+    }
+
+    // Under semantic versioning a new major version, or a new minor version below 1.0, may change anything
+    static bool IsBreakingStep(string from, string to)
+    {
+        var previous = NuGetVersion.Parse(from);
+        var current = NuGetVersion.Parse(to);
+        if (previous.Major != current.Major)
+        {
+            return true;
+        }
+
+        return current.Major == 0 && previous.Minor != current.Minor;
+    }
+
+    static string Describe(IEnumerable<Capability> capabilities) =>
+        Join(capabilities.Order().Select(CapabilityRules.Describe));
+
+    static string Join(IEnumerable<string> values) =>
+        string.Join(", ", values);
+}

@@ -1,0 +1,88 @@
+﻿{
+  listed: {
+    Exit: 1,
+    Output:
+1 repository, 2 package versions
+Looked up in a list of 1 malicious package: 1 in use
+
+Release      Pass 1, Block 1
+Integrity    Declared 1, Unknown 1
+Stewardship  Active 2
+Exposure     None 1, Critical 1
+
+Needs attention:
+  Acme.Gadget 3.0.1: Block, Unknown, Active, Critical
+    PC108: this version is listed as malicious (MAL-2026-10)
+    PC404: malicious code: https://osv.dev/vulnerability/MAL-2026-10
+
+Alpha: first snapshot written to {root}/Alpha/packagecheck.verified.md
+    2 packages measured
+
+Listed as malicious:
+  Acme.Gadget 3.0.1: this version is listed as malicious (MAL-2026-10)
+The run fails for as long as these are in use, whatever the snapshot says.
+
+  },
+  setAsideAndAccepted: {
+    Exit: 0,
+    Output:
+1 repository, 2 package versions
+Looked up in a list of 1 malicious package: none in use
+Malware reports set aside: MAL-2026-10
+Set aside, and naming nothing in use: MAL-2026-99
+
+Release      Pass 1, Hold 1
+Integrity    Declared 2
+Stewardship  Active 2
+Exposure     None 2
+
+Needs attention:
+  Acme.Gadget 3.0.1: Hold, Declared, Active, None
+    PC115: this version is named in a malware report that has been set aside (MAL-2026-10)
+    PC121: can now use the network, new in a minor or patch release (since 3.0.0)
+
+Alpha: snapshot updated at {root}/Alpha/packagecheck.verified.md
+    Acme.Gadget:
+      - Release: Block
+      -   PC108: this version is listed as malicious (MAL-2026-10)
+      - Integrity: Unknown
+      -   PC209: the package was not read, because it is listed as malicious
+      - Exposure: Critical
+      -   PC404: malicious code: https://osv.dev/vulnerability/MAL-2026-10
+      + Release: Hold
+      +   PC115: this version is named in a malware report that has been set aside (MAL-2026-10)
+      +   PC121: can now use the network, new in a minor or patch release (since 3.0.0)
+      + Integrity: Declared
+      +   PC203: no symbols are published
+      + Exposure: None
+      + Owners: not recorded in the package
+      + Author signature: none
+      + License: MIT
+      + Source: https://github.com/acme/widget
+      + Build-time code: none
+      + Run-time code can: use the network
+      + Depends on: nothing
+
+  },
+  afterAccepting: {
+    Exit: 0,
+    Output:
+1 repository, 2 package versions
+Looked up in a list of 1 malicious package: none in use
+Malware reports set aside: MAL-2026-10
+Set aside, and naming nothing in use: MAL-2026-99
+
+Release      Pass 1, Hold 1
+Integrity    Declared 2
+Stewardship  Active 2
+Exposure     None 2
+
+Needs attention:
+  Acme.Gadget 3.0.1: Hold, Declared, Active, None
+    PC115: this version is named in a malware report that has been set aside (MAL-2026-10)
+    PC121: can now use the network, new in a minor or patch release (since 3.0.0)
+
+Alpha: matches the snapshot
+
+  }
+}

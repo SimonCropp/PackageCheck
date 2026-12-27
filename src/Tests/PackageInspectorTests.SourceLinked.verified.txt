@@ -1,0 +1,16 @@
+﻿{
+  Repository: https://github.com/acme/widget,
+  Commit: 0123456789abcdef0123456789abcdef01234567,
+  Source: {
+    Assemblies: 1,
+    WithSymbols: 1,
+    SourceLinked: 1,
+    Deterministic: 1,
+    MatchingCommit: 1,
+    SourceLinkRepository: https://github.com/acme/widget
+  },
+  Integrity: {
+    Level: SourceLinked,
+    Findings: null
+  }
+}

@@ -1,0 +1,36 @@
+﻿{
+  Id: Acme.Widget,
+  Version: 1.0.0,
+  License: MIT,
+  Repository: https://github.com/acme/widget,
+  Commit: 0123456789abcdef0123456789abcdef01234567,
+  PackageTypes: null,
+  Dependencies: null,
+  Owners: null,
+  AuthorSigner: null,
+  RepositorySigned: false,
+  BuildHooks: [
+    MSBuild files,
+    MSBuild tasks,
+    analyzers,
+    install scripts,
+    source files
+  ],
+  BuildActions: [
+    compile inline code,
+    download files,
+    run commands
+  ],
+  RuntimeCapabilities: null,
+  ToolCapabilities: null,
+  NativeBinaries: false,
+  Obfuscated: false,
+  Source: {
+    Assemblies: 1,
+    WithSymbols: 0,
+    SourceLinked: 0,
+    Deterministic: 1,
+    MatchingCommit: 0,
+    SourceLinkRepository: null
+  }
+}

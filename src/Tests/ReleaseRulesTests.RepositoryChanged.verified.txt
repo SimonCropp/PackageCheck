@@ -1,0 +1,11 @@
+﻿{
+  Verdict: Hold,
+  ComparedWith: 1.0.0,
+  Findings: [
+    {
+      Rule: PC142,
+      Message: source repository changed since 1.0.0: was https://github.com/acme/widget, now https://github.com/someone-else/widget,
+      IsNote: false
+    }
+  ]
+}

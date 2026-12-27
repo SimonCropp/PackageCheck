@@ -1,0 +1,10 @@
+﻿{
+  Level: None,
+  Findings: [
+    {
+      Rule: PC208,
+      Message: the commit the package names is not in the repository it names,
+      IsNote: false
+    }
+  ]
+}

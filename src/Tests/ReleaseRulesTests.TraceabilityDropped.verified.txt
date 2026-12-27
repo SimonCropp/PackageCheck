@@ -1,0 +1,11 @@
+﻿{
+  Verdict: Hold,
+  ComparedWith: 1.0.0,
+  Findings: [
+    {
+      Rule: PC141,
+      Message: traceability to source dropped since 1.0.0: was Source linked, now Declared,
+      IsNote: false
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+global using System.IO.Compression;
+global using System.Net.Http;
+global using System.Reflection.Metadata;
+global using System.Reflection.PortableExecutable;
+global using System.Security.Cryptography.X509Certificates;
+global using System.Text.Json;
+global using System.Text.Json.Serialization;
+global using System.Xml.Linq;
+global using NuGet.Common;
+global using NuGet.Configuration;
+global using NuGet.Packaging;
+global using NuGet.Packaging.Signing;
+global using NuGet.Protocol;
+global using NuGet.Protocol.Core.Types;
+global using NuGet.Versioning;
+global using Replicant;

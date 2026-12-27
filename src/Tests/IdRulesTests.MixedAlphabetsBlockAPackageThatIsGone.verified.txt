@@ -1,0 +1,16 @@
+﻿{
+  Verdict: Block,
+  ComparedWith: null,
+  Findings: [
+    {
+      Rule: PC107,
+      Message: the id mixes Cyrillic and Latin letters, which lets it pass for another package's id,
+      IsNote: false
+    },
+    {
+      Rule: PC001,
+      Message: the package is not on nuget.org,
+      IsNote: false
+    }
+  ]
+}

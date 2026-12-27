@@ -1,0 +1,11 @@
+﻿{
+  Verdict: Hold,
+  ComparedWith: 1.0.0,
+  Findings: [
+    {
+      Rule: PC106,
+      Message: the id starts with Microsoft. but the package is neither owned nor signed by Microsoft (owners: acme),
+      IsNote: false
+    }
+  ]
+}

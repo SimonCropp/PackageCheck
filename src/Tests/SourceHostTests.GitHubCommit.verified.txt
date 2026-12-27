@@ -1,0 +1,10 @@
+﻿{
+  found: true,
+  missing: false,
+  notACommit: false,
+  remembered: true,
+  Requests: [
+    GET https://api.github.com/repos/acme/widget/commits/0123456789abcdef0123456789abcdef01234567 (token, accepts application/vnd.github.sha),
+    GET https://api.github.com/repos/acme/widget/commits/fedcba9876543210fedcba9876543210fedcba98 (token, accepts application/vnd.github.sha)
+  ]
+}

@@ -1,0 +1,58 @@
+﻿{
+  before: {
+    Exit: 1,
+    Output:
+1 repository, 1 package version
+Looked up in a list of 1 malicious package: none in use
+
+Release      Hold 1
+Integrity    Declared 1
+Stewardship  Active 1
+Exposure     None 1
+
+Needs attention:
+  Acme.Gadget 3.0.0: Hold, Declared, Active, None
+    PC109: other versions of this package are listed as malicious (MAL-2026-10)
+
+Alpha: no snapshot yet. Run again with --accept to keep {root}/Alpha/packagecheck.received.md
+    1 package measured
+
+  },
+  accepted: {
+    Exit: 0,
+    Output:
+1 repository, 1 package version
+Looked up in a list of 1 malicious package: none in use
+
+Release      Hold 1
+Integrity    Declared 1
+Stewardship  Active 1
+Exposure     None 1
+
+Needs attention:
+  Acme.Gadget 3.0.0: Hold, Declared, Active, None
+    PC109: other versions of this package are listed as malicious (MAL-2026-10)
+
+Alpha: first snapshot written to {root}/Alpha/packagecheck.verified.md
+    1 package measured
+
+  },
+  afterAccepting: {
+    Exit: 0,
+    Output:
+1 repository, 1 package version
+Looked up in a list of 1 malicious package: none in use
+
+Release      Hold 1
+Integrity    Declared 1
+Stewardship  Active 1
+Exposure     None 1
+
+Needs attention:
+  Acme.Gadget 3.0.0: Hold, Declared, Active, None
+    PC109: other versions of this package are listed as malicious (MAL-2026-10)
+
+Alpha: matches the snapshot
+
+  }
+}

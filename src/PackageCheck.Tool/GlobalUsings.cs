@@ -1,0 +1,1 @@
+global using NuGet.Versioning;

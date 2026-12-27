@@ -1,0 +1,28 @@
+﻿{
+  archived: {
+    Public: true,
+    Archived: true
+  },
+  again: {
+    Public: true,
+    Archived: true
+  },
+  missing: {
+    Public: false,
+    Archived: false
+  },
+  privateToOthers: {
+    Public: false,
+    Archived: false
+  },
+  notAName: {
+    Public: false,
+    Archived: false
+  },
+  elsewhere: null,
+  Requests: [
+    GET https://api.github.com/repos/acme/widget (token, accepts application/vnd.github+json),
+    GET https://api.github.com/repos/acme/nothing (token, accepts application/vnd.github+json),
+    GET https://api.github.com/repos/acme/secret (token, accepts application/vnd.github+json)
+  ]
+}

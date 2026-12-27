@@ -1,0 +1,300 @@
+namespace PackageCheck;
+
+/// <summary>
+/// Produces the measure of a package version. Safe to call from many threads: each version is read and
+/// each measure is worked out once, however many callers ask.
+/// </summary>
+/// <param name="feed">Where packages come from.</param>
+/// <param name="cache">Keeps what is read from each version. Null to read every time.</param>
+/// <param name="time">The clock. Null for the system clock.</param>
+/// <param name="host">
+/// Asked whether the source a package names is there. Null to take the package's word for it.
+/// </param>
+/// <param name="malware">
+/// Packages reported as malicious. One that is named there is not read. Null to look nothing up.
+/// </param>
+public class PackageChecker(
+    IPackageFeed feed,
+    FactsCache? cache = null,
+    TimeProvider? time = null,
+    ISourceHost? host = null,
+    IMalwareList? malware = null)
+{
+    readonly TimeProvider time = time ?? TimeProvider.System;
+    readonly ConcurrentDictionary<string, Lazy<Task<PackageFacts?>>> facts = new(StringComparer.OrdinalIgnoreCase);
+    readonly ConcurrentDictionary<string, Lazy<Task<PackageMeasure>>> measures = new(StringComparer.OrdinalIgnoreCase);
+
+    public Task<PackageMeasure> Check(string id, string version, Cancel cancel = default)
+    {
+        var normalized = NuGetVersion.Parse(version).ToNormalizedString();
+        return measures.GetOrAdd($"{id}/{normalized}", _ => new(() => Measure(id, normalized, cancel))).Value;
+    }
+
+    async Task<PackageMeasure> Measure(string id, string version, Cancel cancel)
+    {
+        var versions = await feed.GetVersions(id, cancel);
+        var listed = malware == null ? [] : await malware.GetReports(id, cancel);
+        // A report that has been set aside decides nothing. It is carried along only to be written down.
+        var reports = listed
+            .Where(_ => !_.SetAside)
+            .ToList();
+        var setAside = listed
+            .Where(_ => _.SetAside)
+            .ToList();
+        var naming = reports
+            .Where(_ => _.Covers(version))
+            .ToList();
+        if (naming.Count > 0)
+        {
+            return Malicious(version, versions, naming, true);
+        }
+
+        // nuget.org deletes a package outright for little else. One that is gone and has reports against
+        // it is taken as malicious, whichever of its versions the reports go on to name.
+        if (versions.Count == 0 && reports.Count > 0)
+        {
+            return Malicious(version, versions, reports, false);
+        }
+
+        var currentFacts = await GetFacts(id, version, cancel);
+        var integrity = IntegrityRules.Evaluate(currentFacts, await CheckSource(currentFacts, cancel));
+        var name = currentFacts?.Id ?? id;
+        if (versions.Count == 0)
+        {
+            Finding[] notOnFeed = [new("PC001", "the package is not on nuget.org")];
+            List<Finding> findings = [.. notOnFeed];
+            if (setAside.Count > 0)
+            {
+                findings.Insert(0, MalwareRules.SetAside(setAside, version));
+            }
+
+            // Most packages found to be malicious are deleted from nuget.org outright, so how the id is
+            // spelled is judged even when there is nothing else left to judge
+            var verdict = ReleaseVerdict.Unknown;
+            if (IdRules.Evaluate(id) is { } spelling)
+            {
+                findings.Insert(0, spelling);
+                verdict = ReleaseVerdict.Block;
+            }
+
+            return new(
+                name,
+                version,
+                new(verdict, null, findings),
+                integrity,
+                new(StewardshipState.Unknown, notOnFeed),
+                new(ExposureLevel.Unknown, notOnFeed))
+            {
+                Facts = currentFacts
+            };
+        }
+
+        var current = versions.FirstOrDefault(_ => NuGetVersion.Parse(_.Version) == NuGetVersion.Parse(version));
+        // A version on the malware list is never read, so it cannot be what a release is compared with.
+        // The comparison is with the last release that is not listed, which is also the one worth making.
+        var comparable = reports.Count == 0
+            ? versions
+            : versions
+                .Where(_ => !reports.Any(report => report.Covers(_.Version)))
+                .ToList();
+        var previous = ReleaseRules.FindPrevious(comparable, version);
+        var previousFacts = previous == null ? null : await GetFacts(id, previous.Version, cancel);
+        var previousIntegrity = previousFacts == null
+            ? IntegrityLevel.Unknown
+            : IntegrityRules.Evaluate(previousFacts, await CheckSource(previousFacts, cancel)).Level;
+        var release = ReleaseRules.Evaluate(
+            new(version)
+            {
+                Id = id,
+                Current = current,
+                Previous = previous,
+                Facts = currentFacts,
+                PreviousFacts = previousFacts,
+                Integrity = integrity.Level,
+                PreviousIntegrity = previousIntegrity,
+                NewDependencies = await NewDependencies(currentFacts, previousFacts, cancel),
+                MaliciousVersions = reports,
+                SetAside = setAside,
+                MaliciousDependencies = await MaliciousDependencies(currentFacts, cancel)
+            });
+
+        var (repository, state) = await LatestRepository(id, comparable, currentFacts, cancel);
+        return new(
+            name,
+            version,
+            release,
+            integrity,
+            StewardshipRules.Evaluate(versions, time.GetUtcNow(), repository, state),
+            ExposureRules.Evaluate(current, versions))
+        {
+            Facts = currentFacts,
+            Published = current?.Published
+        };
+    }
+
+    // Nothing of the package is fetched or opened. The report has settled what it is, and reading it would
+    // only bring a copy of it onto this machine.
+    PackageMeasure Malicious(string version, IReadOnlyList<VersionInfo> versions, IReadOnlyList<MalwareReport> reports, bool namesVersion)
+    {
+        var name = reports[0].Package;
+        var exposure = MalwareRules.Exposure(reports);
+        if (versions.Count == 0)
+        {
+            Finding[] notOnFeed = [new("PC001", "the package is not on nuget.org")];
+            List<Finding> findings = [MalwareRules.Release(reports, namesVersion), .. notOnFeed];
+            if (IdRules.Evaluate(name) is { } spelling)
+            {
+                findings.Insert(0, spelling);
+            }
+
+            return new(
+                name,
+                version,
+                new(ReleaseVerdict.Block, null, findings),
+                MalwareRules.Integrity(),
+                new(StewardshipState.Unknown, notOnFeed),
+                exposure);
+        }
+
+        var current = versions.FirstOrDefault(_ => NuGetVersion.Parse(_.Version) == NuGetVersion.Parse(version));
+        var release = ReleaseRules.Evaluate(
+            new(version)
+            {
+                Id = name,
+                Current = current,
+                Malicious = reports
+            });
+        return new(
+            name,
+            version,
+            release,
+            MalwareRules.Integrity(),
+            StewardshipRules.Evaluate(versions, time.GetUtcNow()),
+            exposure)
+        {
+            Published = current?.Published
+        };
+    }
+
+    // The list is held in memory, so looking a dependency up costs nothing. The feed is asked only about
+    // one that is on it.
+    async Task<IReadOnlyList<MaliciousDependency>> MaliciousDependencies(PackageFacts? packageFacts, Cancel cancel)
+    {
+        if (malware == null || packageFacts == null)
+        {
+            return [];
+        }
+
+        var result = new List<MaliciousDependency>();
+        foreach (var dependency in packageFacts.Dependencies)
+        {
+            var listed = await malware.GetReports(dependency, cancel);
+            if (listed.Count == 0)
+            {
+                continue;
+            }
+
+            var reports = listed
+                .Where(_ => !_.SetAside)
+                .ToList();
+            var every = false;
+            if (reports.Count > 0)
+            {
+                var versions = await feed.GetVersions(dependency, cancel);
+                every = versions.All(_ => reports.Any(report => report.Covers(_.Version)));
+            }
+
+            result.Add(
+                new(dependency, reports, every)
+                {
+                    SetAside = listed
+                        .Where(_ => _.SetAside)
+                        .ToList()
+                });
+        }
+
+        return result;
+    }
+
+    // Asked only when the package names both a repository and a commit: there is otherwise no claim to check
+    async Task<SourceCheck?> CheckSource(PackageFacts? packageFacts, Cancel cancel)
+    {
+        if (host == null ||
+            packageFacts?.Repository is not { } repository ||
+            packageFacts.Commit is not { } commit ||
+            await host.GetRepository(repository, cancel) is not { } state)
+        {
+            return null;
+        }
+
+        // A repository that cannot be seen cannot be asked for a commit
+        var found = state.Public && await host.HasCommit(repository, commit, cancel) == true;
+        return new(state, found);
+    }
+
+    // Stewardship is about the package as it is now, so it is the latest version's repository that counts,
+    // not the one named by an old version still in use
+    async Task<(string? Repository, RepositoryState? State)> LatestRepository(
+        string id,
+        IReadOnlyList<VersionInfo> versions,
+        PackageFacts? currentFacts,
+        Cancel cancel)
+    {
+        if (host == null || StewardshipRules.Latest(versions) is not { } latest)
+        {
+            return (null, null);
+        }
+
+        var repository = currentFacts != null && NuGetVersion.Parse(latest.Version) == NuGetVersion.Parse(currentFacts.Version)
+            ? currentFacts.Repository
+            : await feed.GetRepository(id, latest.Version, cancel);
+        if (repository == null)
+        {
+            return (null, null);
+        }
+
+        return (repository, await host.GetRepository(repository, cancel));
+    }
+
+    async Task<IReadOnlyList<NewDependency>> NewDependencies(PackageFacts? current, PackageFacts? previous, Cancel cancel)
+    {
+        if (current == null || previous == null)
+        {
+            return [];
+        }
+
+        var result = new List<NewDependency>();
+        foreach (var dependency in current.Dependencies.Except(previous.Dependencies, StringComparer.OrdinalIgnoreCase))
+        {
+            var versions = await feed.GetVersions(dependency, cancel);
+            result.Add(new(dependency, versions.Count > 0, versions.Min(_ => _.Published)));
+        }
+
+        return result;
+    }
+
+    Task<PackageFacts?> GetFacts(string id, string version, Cancel cancel) =>
+        facts.GetOrAdd($"{id}/{version}", _ => new(() => ReadFacts(id, version, cancel))).Value;
+
+    async Task<PackageFacts?> ReadFacts(string id, string version, Cancel cancel)
+    {
+        if (cache != null && await cache.Read(id, version, cancel) is { } cached)
+        {
+            return cached;
+        }
+
+        await using var package = await feed.OpenPackage(id, version, cancel);
+        if (package == null)
+        {
+            return null;
+        }
+
+        var read = await PackageInspector.Inspect(package, () => feed.OpenSymbols(id, version, cancel), cancel);
+        if (cache != null)
+        {
+            await cache.Write(read, cancel);
+        }
+
+        return read;
+    }
+}

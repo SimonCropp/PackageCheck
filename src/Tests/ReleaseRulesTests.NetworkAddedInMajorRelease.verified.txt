@@ -1,0 +1,11 @@
+﻿{
+  Verdict: Pass,
+  ComparedWith: 1.0.0,
+  Findings: [
+    {
+      Rule: PC120,
+      Message: can now use the network (since 1.0.0),
+      IsNote: true
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+﻿{
+  cyrillic: {
+    Rule: PC107,
+    Message: the id mixes Cyrillic and Latin letters, which lets it pass for another package's id,
+    IsNote: false
+  },
+  armenian: {
+    Rule: PC107,
+    Message: the id mixes Armenian and Latin letters, which lets it pass for another package's id,
+    IsNote: false
+  }
+}

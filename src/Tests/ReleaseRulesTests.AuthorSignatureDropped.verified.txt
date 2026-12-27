@@ -1,0 +1,11 @@
+﻿{
+  Verdict: Hold,
+  ComparedWith: 1.0.0,
+  Findings: [
+    {
+      Rule: PC103,
+      Message: author signature dropped since 1.0.0 (was signed by Acme Ltd),
+      IsNote: false
+    }
+  ]
+}

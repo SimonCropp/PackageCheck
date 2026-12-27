@@ -1,0 +1,11 @@
+﻿{
+  Verdict: Pass,
+  ComparedWith: 1.0.0,
+  Findings: [
+    {
+      Rule: PC105,
+      Message: owner removed since 1.0.0: founder,
+      IsNote: true
+    }
+  ]
+}

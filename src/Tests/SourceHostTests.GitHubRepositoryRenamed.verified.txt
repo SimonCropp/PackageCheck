@@ -1,0 +1,10 @@
+﻿{
+  state: {
+    Public: true,
+    Archived: false
+  },
+  Requests: [
+    GET https://api.github.com/repos/acme/old-widget (token, accepts application/vnd.github+json),
+    GET https://api.github.com/repositories/42 (token, accepts application/vnd.github+json)
+  ]
+}

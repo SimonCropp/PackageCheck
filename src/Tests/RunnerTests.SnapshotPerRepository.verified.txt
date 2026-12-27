@@ -1,0 +1,66 @@
+﻿{
+  first: {
+    Exit: 1,
+    Output:
+2 repositories, 3 package versions
+
+Release      Pass 1, Hold 1, Unknown 1
+Integrity    Declared 2, Unknown 1
+Stewardship  Active 2, Unknown 1
+Exposure     None 2, Unknown 1
+
+Needs attention:
+  Acme.Gadget 3.0.1: Hold, Declared, Active, None
+    PC121: can now use the network, new in a minor or patch release (since 3.0.0)
+  Acme.Private 1.0.0: Unknown, Unknown, Unknown, Unknown
+    PC001: the package is not on nuget.org
+
+Alpha: no snapshot yet. Run again with --accept to keep {root}/Alpha/packagecheck.received.md
+    1 package measured
+Beta: no snapshot yet. Run again with --accept to keep {root}/Beta/packagecheck.received.md
+    3 packages measured
+
+  },
+  accepted: {
+    Exit: 0,
+    Output:
+2 repositories, 3 package versions
+
+Release      Pass 1, Hold 1, Unknown 1
+Integrity    Declared 2, Unknown 1
+Stewardship  Active 2, Unknown 1
+Exposure     None 2, Unknown 1
+
+Needs attention:
+  Acme.Gadget 3.0.1: Hold, Declared, Active, None
+    PC121: can now use the network, new in a minor or patch release (since 3.0.0)
+  Acme.Private 1.0.0: Unknown, Unknown, Unknown, Unknown
+    PC001: the package is not on nuget.org
+
+Alpha: first snapshot written to {root}/Alpha/packagecheck.verified.md
+    1 package measured
+Beta: first snapshot written to {root}/Beta/packagecheck.verified.md
+    3 packages measured
+
+  },
+  second: {
+    Exit: 0,
+    Output:
+2 repositories, 3 package versions
+
+Release      Pass 1, Hold 1, Unknown 1
+Integrity    Declared 2, Unknown 1
+Stewardship  Active 2, Unknown 1
+Exposure     None 2, Unknown 1
+
+Needs attention:
+  Acme.Gadget 3.0.1: Hold, Declared, Active, None
+    PC121: can now use the network, new in a minor or patch release (since 3.0.0)
+  Acme.Private 1.0.0: Unknown, Unknown, Unknown, Unknown
+    PC001: the package is not on nuget.org
+
+Alpha: matches the snapshot
+Beta: matches the snapshot
+
+  }
+}

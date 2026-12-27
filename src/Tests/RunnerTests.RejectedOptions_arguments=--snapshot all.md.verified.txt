@@ -1,0 +1,1 @@
+﻿The --snapshot file name must contain '.verified.': all.md

@@ -1,0 +1,11 @@
+﻿{
+  Verdict: Pass,
+  ComparedWith: null,
+  Findings: [
+    {
+      Rule: PC100,
+      Message: no earlier version to compare with,
+      IsNote: true
+    }
+  ]
+}

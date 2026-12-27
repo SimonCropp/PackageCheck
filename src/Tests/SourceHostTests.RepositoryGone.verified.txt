@@ -1,0 +1,10 @@
+﻿{
+  State: AtRisk,
+  Findings: [
+    {
+      Rule: PC306,
+      Message: the source repository the latest version names is not public or no longer exists: https://github.com/acme/widget,
+      IsNote: false
+    }
+  ]
+}

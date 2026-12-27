@@ -1,0 +1,14 @@
+﻿{
+  Exit: 0,
+  Output:
+2 repositories, 2 package versions
+
+Release      Pass 2
+Integrity    Declared 2
+Stewardship  Active 2
+Exposure     None 2
+
+all.verified.md: first snapshot written to {root}/all.verified.md
+    2 packages measured
+
+}

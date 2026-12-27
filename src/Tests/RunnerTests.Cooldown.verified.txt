@@ -1,0 +1,39 @@
+﻿{
+  inside: {
+    Exit: 1,
+    Output:
+1 repository, 1 package version
+
+Release      Hold 1
+Integrity    Declared 1
+Stewardship  Active 1
+Exposure     None 1
+
+Needs attention:
+  Acme.Gadget 3.0.1: Hold, Declared, Active, None
+    PC121: can now use the network, new in a minor or patch release (since 3.0.0)
+
+Alpha: matches the snapshot
+
+Published fewer than 7 days ago:
+  Acme.Gadget 3.0.1 (2026-11-29)
+
+  },
+  outside: {
+    Exit: 0,
+    Output:
+1 repository, 1 package version
+
+Release      Hold 1
+Integrity    Declared 1
+Stewardship  Active 1
+Exposure     None 1
+
+Needs attention:
+  Acme.Gadget 3.0.1: Hold, Declared, Active, None
+    PC121: can now use the network, new in a minor or patch release (since 3.0.0)
+
+Alpha: matches the snapshot
+
+  }
+}

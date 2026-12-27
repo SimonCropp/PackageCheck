@@ -1,0 +1,6 @@
+﻿{
+  Message: GitHub answered 302 for /repos/acme/widget,
+  Requests: [
+    GET https://api.github.com/repos/acme/widget (token, accepts application/vnd.github+json)
+  ]
+}

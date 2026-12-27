@@ -1,0 +1,38 @@
+﻿{
+  harmlessBump: {
+    Exit: 0,
+    Output:
+1 repository, 2 package versions
+
+Release      Pass 2
+Integrity    Declared 2
+Stewardship  Active 2
+Exposure     None 2
+
+Alpha: matches the snapshot
+
+  },
+  changedMeasure: {
+    Exit: 1,
+    Output:
+1 repository, 2 package versions
+
+Release      Pass 1, Hold 1
+Integrity    Declared 2
+Stewardship  Active 2
+Exposure     None 2
+
+Needs attention:
+  Acme.Gadget 3.0.1: Hold, Declared, Active, None
+    PC121: can now use the network, new in a minor or patch release (since 3.0.0)
+
+Alpha: differs from the snapshot. Run again with --accept to keep {root}/Alpha/packagecheck.received.md
+    Acme.Gadget:
+      - Release: Pass
+      - Run-time code can: nothing notable
+      + Release: Hold
+      +   PC121: can now use the network, new in a minor or patch release (since 3.0.0)
+      + Run-time code can: use the network
+
+  }
+}

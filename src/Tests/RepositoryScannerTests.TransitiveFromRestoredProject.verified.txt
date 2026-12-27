@@ -1,0 +1,21 @@
+﻿{
+  direct: [
+    {
+      Id: Verify,
+      Version: 33.9.4,
+      Transitive: false
+    }
+  ],
+  transitive: [
+    {
+      Id: Argon,
+      Version: 0.41.0,
+      Transitive: true
+    },
+    {
+      Id: Verify,
+      Version: 33.9.4,
+      Transitive: false
+    }
+  ]
+}

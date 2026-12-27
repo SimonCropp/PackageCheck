@@ -1,0 +1,10 @@
+﻿{
+  Level: None,
+  Findings: [
+    {
+      Rule: PC201,
+      Message: the package names no source repository,
+      IsNote: false
+    }
+  ]
+}

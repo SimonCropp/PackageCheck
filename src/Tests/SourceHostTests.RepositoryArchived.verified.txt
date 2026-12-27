@@ -1,0 +1,10 @@
+﻿{
+  State: Ended,
+  Findings: [
+    {
+      Rule: PC305,
+      Message: the source repository of the latest version is archived: https://github.com/acme/widget,
+      IsNote: false
+    }
+  ]
+}

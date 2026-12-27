@@ -1,0 +1,20 @@
+﻿{
+  Paths: [
+    one,
+    two
+  ],
+  Accept: true,
+  Snapshot: all.verified.md,
+  Transitive: true,
+  Cooldown: 7,
+  History: 6,
+  NoGitHub: true,
+  NoMalwareList: true,
+  IgnoreMalwareReports: [
+    MAL-2024-11505,
+    MAL-2026-7
+  ],
+  NoCache: true,
+  Verbose: true,
+  Help: false
+}

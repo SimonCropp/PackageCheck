@@ -1,0 +1,10 @@
+﻿{
+  State: AtRisk,
+  Findings: [
+    {
+      Rule: PC303,
+      Message: the latest version has a known High advisory and no fixed release yet,
+      IsNote: false
+    }
+  ]
+}

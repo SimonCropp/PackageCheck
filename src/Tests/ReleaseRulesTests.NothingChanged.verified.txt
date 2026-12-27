@@ -1,0 +1,5 @@
+﻿{
+  Verdict: Pass,
+  ComparedWith: 1.0.0,
+  Findings: null
+}
