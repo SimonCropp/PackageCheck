@@ -28,6 +28,11 @@ public class FactsCache(string directory)
     /// </summary>
     public static FactsCache Default { get; } = new(DefaultDirectory);
 
+    /// <summary>
+    /// The folder this cache keeps things in, which others that keep things can share.
+    /// </summary>
+    public string Directory { get; } = directory;
+
     public async Task<PackageFacts?> Read(string id, string version, Cancel cancel = default)
     {
         var path = PathFor(id, version);
@@ -51,7 +56,7 @@ public class FactsCache(string directory)
     public async Task Write(PackageFacts facts, Cancel cancel = default)
     {
         var path = PathFor(facts.Id, facts.Version);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        System.IO.Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         // Written beside the target then moved, so a run that is killed never leaves half an entry
         var partial = $"{path}.{Guid.NewGuid():N}.tmp";
         await using (var stream = File.Create(partial))
@@ -63,5 +68,5 @@ public class FactsCache(string directory)
     }
 
     string PathFor(string id, string version) =>
-        Path.Combine(directory, shape, id.ToLowerInvariant(), $"{version.ToLowerInvariant()}.json");
+        Path.Combine(Directory, shape, id.ToLowerInvariant(), $"{version.ToLowerInvariant()}.json");
 }

@@ -44,10 +44,16 @@ public class RunnerTests
 
     record RunResult(int Exit, string Output);
 
-    static async Task<RunResult> Run(TempDirectory directory, FakeFeed feed, Options options, ISourceHost? host = null, IMalwareList? malware = null)
+    static async Task<RunResult> Run(
+        TempDirectory directory,
+        FakeFeed feed,
+        Options options,
+        ISourceHost? host = null,
+        IMalwareList? malware = null,
+        FactsCache? cache = null)
     {
         var output = new StringWriter();
-        var runner = new Runner(feed, null, output, new FixedTime(now), host, malware);
+        var runner = new Runner(feed, cache, output, new FixedTime(now), host, malware);
         var exit = await runner.Run(options with { Paths = [directory.Path] });
         return new(exit, output.ToString().Replace(directory.Path, "{root}").Replace('\\', '/'));
     }
@@ -233,6 +239,44 @@ public class RunnerTests
                     afterAccepting,
                     packagesOpened,
                     nothingListed
+                })
+            .AppendContentAsFile(snapshot, "md", "Alpha");
+    }
+
+    // Acme.Widget is on no list. One of its owners also owns Acme.Trap, which is.
+    [Test]
+    public async Task ASharedOwnerIsHeldUntilAccepted()
+    {
+        using var directory = new TempDirectory();
+        using var kept = new TempDirectory();
+        AddRepository(directory, "Alpha", """<PackageVersion Include="Acme.Widget" Version="1.1.0" />""");
+        var feed = Feed().Own("Acme.Trap", "Mallory");
+        // nuget.org writes the owners into a package as it is published. The packages made here are not
+        // signed, so the owners are added to what was read from them.
+        var cache = new FactsCache(kept.Path);
+        foreach (var version in new[] { "1.0.0", "1.1.0" })
+        {
+            var facts = await PackageFactory.Inspect(Package("Acme.Widget", version, quietSource));
+            await cache.Write(facts with { Owners = ["acme", "mallory"] });
+        }
+
+        var malware = new FakeMalwareList()
+            .Add("MAL-2026-20", "Acme.Trap", "1.0.0")
+            .Add("MAL-2026-21", "Acme.Vanished", "1.0.0");
+
+        var before = await Run(directory, feed, new(), malware: malware, cache: cache);
+        var accepted = await Run(directory, feed, new() { Accept = true }, malware: malware, cache: cache);
+        var afterAccepting = await Run(directory, feed, new(), malware: malware, cache: cache);
+        var snapshot = await File.ReadAllTextAsync(Path.Combine(directory.Path, "Alpha", SnapshotStore.DefaultFileName));
+        var ownersNotAsked = await Run(directory, feed, new() { NoMalwareOwners = true }, malware: malware, cache: cache);
+
+        await Verify(
+                new
+                {
+                    before,
+                    accepted,
+                    afterAccepting,
+                    ownersNotAsked
                 })
             .AppendContentAsFile(snapshot, "md", "Alpha");
     }

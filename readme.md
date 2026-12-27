@@ -51,6 +51,8 @@ packagecheck [directories] [options]
                      that has been looked at and judged wrongly listed. The package is then
                      downloaded and read like any other, and the snapshot records that the
                      report was set aside. Can be given more than once.
+--no-malware-owners  Do not ask nuget.org who owns the packages on that list. A package that
+                     shares an owner with one of them is then not held for it.
 --no-cache           Read every package again, ignoring what was kept from earlier runs.
 --verbose            List every package, not only those that need attention.
 ```
@@ -59,7 +61,9 @@ GitHub is asked whether the source a package names is really there. It is asked 
 
 Every package, and every package it depends on, is looked up in the [OpenSSF malicious packages](https://github.com/ossf/malicious-packages) list. The list is downloaded whole from osv.dev (one file of about 3 MB, at one fixed address) and searched on the machine, so which packages are in use is not sent anywhere. It is kept between runs: each run asks whether it has changed, and fetches it again only when it has. A package on the list is reported without being downloaded, and fails every run for as long as it is in use.
 
-Exit code 0 means every snapshot matches, 1 means one differs (or a version is inside the cooldown, or a package on the malware list is in use), and 2 means the run could not be completed. When any package cannot be measured, no snapshot is written or compared: a snapshot made from part of the answer would show packages vanishing that have not. The same goes for a malware list that cannot be fetched, which would otherwise read as every package being clean.
+nuget.org is then asked who owns each listed package it still has, and a package in use that shares an owner with one of them is held (PC116). Only the listed packages are asked about, so this too says nothing of which packages are in use. Nothing of a listed package is downloaded for it: the list of its versions says whether it is still there, and its page on nuget.org says who owns it. With nothing kept from an earlier run that is one request for each listed package (786 of them at the time of writing) and a second for each of the 17 still there, which takes about 15 seconds. The answers are kept: a package that is still there is asked about again after an hour, and one that is gone after a week.
+
+Exit code 0 means every snapshot matches, 1 means one differs (or a version is inside the cooldown, or a package on the malware list is in use), and 2 means the run could not be completed. When any package cannot be measured, no snapshot is written or compared: a snapshot made from part of the answer would show packages vanishing that have not. The same goes for a malware list that cannot be fetched, which would otherwise read as every package being clean, and for owners of listed packages that cannot be read.
 
 The console output is a tally of each answer and a list of the packages that need attention:
 
@@ -206,7 +210,8 @@ jobs:
           dotnet-version: 10.0.x
 
       # Facts about a package version never change, so they are kept between runs.
-      # The malware list is kept there too, and fetched again only when it has changed.
+      # The malware list is kept there too, and fetched again only when it has changed,
+      # along with who owns the packages on it.
       # No package file is kept, there or anywhere else.
       - uses: actions/cache@v6
         with:
@@ -288,6 +293,7 @@ Each version is compared with the version of the same package that came before i
 | PC110 | The package depends on one that is on the malware list, and no version of that dependency is left that is not listed | Block |
 | PC114 | The package depends on one that has some versions on the malware list | Hold |
 | PC115 | The package, or one it depends on, is named in a malware report that has been set aside with `--ignore-malware-report` | Hold |
+| PC116 | One of the package's owners also owns another package that is on the malware list and still on nuget.org | Hold |
 | PC111 | Build-time code was added (MSBuild files, tasks, analyzers, install scripts). MSBuild files that can only write a warning, error or message to the build log do not count | Hold |
 | PC112 | Build files can now run commands, download files or compile inline code | Hold |
 | PC113 | Tools and build code can now use the network, start processes, load assemblies or call native code | Hold |
@@ -314,9 +320,11 @@ Owners are read from the nuget.org repository signature inside each package, whi
 
 What code can do is found by following calls from the public surface of each assembly, so code that is compiled in but never reached (an embedded polyfill, for example) does not count. Calls made only through reflection are not seen.
 
-PC108, PC109, PC110, PC114 and PC115 are not about what a release changed. They hold for as long as the list says so, and PC109 turns up on the day a report is filed against any version of a package in use. A report that has been withdrawn is ignored. A listed version is never read, so the release after it is compared with the last release that is not listed.
+PC108, PC109, PC110, PC114, PC115 and PC116 are not about what a release changed. They hold for as long as the list says so, and PC109 turns up on the day a report is filed against any version of a package in use. A report that has been withdrawn is ignored. A listed version is never read, so the release after it is compared with the last release that is not listed.
 
 PC108 and PC110 mean that using the package is using malware, and they are the one thing a snapshot does not make acceptable: the run fails every time, accepted or not. PC109 and PC114 say only that malware is near, and are looked at once and accepted like any other Hold. PC115 is the record of a report someone chose to set aside. It stays in the snapshot for as long as the report stands, so the snapshot changes on the day the report is withdrawn.
+
+PC116 says that an account able to publish the package has also published something reported as malicious. That is a reason to look, and not a verdict: the account may belong to whoever wrote the malware, or to an ordinary developer who had one package taken over, or the report may be wrong. It is accepted like any other Hold, and goes when the listed package is deleted or its report is withdrawn or set aside. The owners compared are the ones nuget.org recorded in the version in use when it was published, and the ones the listed package has now.
 
 
 ### Integrity
@@ -418,6 +426,7 @@ Almost all known NuGet malware, then, is a package that was new, not a bad relea
  * 513 of the 786 ids mix Latin letters with Cyrillic or Armenian ones (PC107).
  * A version deleted from under a repository that uses it is PC152.
  * Every package is looked up in the list itself (PC108, PC109, PC110, PC114).
+ * The 17 listed packages still on nuget.org are owned by nine accounts, and a package in use that one of those accounts owns is held (PC116).
 
 Run over a repository that names three of the listed packages (one deleted from nuget.org, two still there with every version unlisted), all three come back `Block` and `Critical`, nothing of them is downloaded, and the run fails whether or not the snapshot has been accepted. None of the 241 package versions the VerifyTests repositories use, nor anything those depend on, is on the list.
 
@@ -428,6 +437,8 @@ Run over a repository that names three of the listed packages (one deleted from 
  * The release check compares a version with the one before it, so it has nothing to say about a package that is new. See the back-test above for why that matters.
  * The malware list holds what has been reported, which trails what has been published. Most of what it names was deleted from nuget.org around the time it was listed, and a restore of those fails anyway. What the lookup adds is the listed package that can still be restored, and the report filed against a package already in use.
  * Setting a malware report aside, or turning the list off, has the package it names downloaded and read on the machine that runs PackageCheck. Reading a package runs nothing in it and keeps no copy of it: the download goes to a temporary file that is deleted once it has been read, and not into NuGet's own cache.
+ * A shared owner is found only while the listed package is still on nuget.org. Most listed packages are deleted, and nuget.org then no longer says who owned them, so an account whose malware has all been deleted looks like any other. What PackageCheck saw before the deletion is not used: the answer has to be the same on a machine that never saw it.
+ * nuget.org has no API that says who owns a package now, so the owners of a listed package are read from its page there. If that page changes so that the owners are no longer found, the run stops and says so, and does not pass every package as sharing none. `--no-malware-owners` gets past it.
  * Dependencies are looked up in the malware list by id, one level down. With `--transitive` every package a restored project pulled in is looked up at the version it resolved to.
  * No check that the files in the package come from the commit it names. Source linked means the package is consistent with its own claims, and that GitHub has the commit.
  * Source repositories are asked about on GitHub only. A repository on another host is taken at its word.
@@ -443,7 +454,8 @@ The tool is a thin layer over the `PackageCheck` package.
 using var feed = new NuGetFeed(cacheDirectory: FactsCache.DefaultDirectory);
 using var gitHub = new GitHubSourceHost(Environment.GetEnvironmentVariable("GITHUB_TOKEN"), FactsCache.DefaultDirectory);
 using var malware = new OpenSsfMalwareList(FactsCache.DefaultDirectory);
-var checker = new PackageChecker(feed, FactsCache.Default, host: gitHub, malware: malware);
+var owners = new MalwareOwners(malware, feed, FactsCache.DefaultDirectory);
+var checker = new PackageChecker(feed, FactsCache.Default, host: gitHub, malware: malware, malwareOwners: owners);
 
 var measure = await checker.Check("Serilog.Sinks.File", "8.0.0");
 
@@ -467,5 +479,7 @@ Three kinds of download are kept there as well, by [Replicant](https://github.co
 | The nuspec of a version not restored on the machine | Used for 30 days: a published version does not change |
 
 GitHub's answer depends on the token it was asked with, so an answer is kept for each token, told apart by a hash and never by the token. A CI job gets a new token every run, so there the kept GitHub answers save nothing.
+
+Who owns the packages on the malware list is kept beside those, in `malware-owners-1.json`: for each listed package, when nuget.org was asked and who owned it then, or that it was gone.
 
 Package files are not kept at all. A version that is not already in the global packages folder is downloaded to a temporary file, read, and deleted, and no copy goes into NuGet's own cache. What NuGet's client does keep there, as it does for a restore, is the list of each package's versions. `--no-cache` uses nothing in `.packagecheck` and puts nothing there.

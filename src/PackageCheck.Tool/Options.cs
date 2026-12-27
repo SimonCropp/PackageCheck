@@ -29,6 +29,8 @@ record Options
                              that has been looked at and judged wrongly listed. The package is then
                              downloaded and read like any other, and the snapshot records that the
                              report was set aside. Can be given more than once.
+        --no-malware-owners  Do not ask nuget.org who owns the packages on that list. A package that
+                             shares an owner with one of them is then not held for it.
         --no-cache           Read every package again, ignoring what was kept from earlier runs.
         --verbose            List every package, not only those that need attention.
         --help               Show this text.
@@ -43,6 +45,9 @@ record Options
         machine, so which packages are in use is not sent anywhere. A package on the list is
         reported without being downloaded, and fails every run while it is in use: --accept
         records it in the snapshot and does not make it pass.
+
+        nuget.org is asked who owns the listed packages it still has, and a package in use that
+        shares an owner with one of them is held. Only listed packages are asked about.
         """;
 
     public IReadOnlyList<string> Paths { get; init; } = [];
@@ -62,6 +67,8 @@ record Options
     public bool NoMalwareList { get; init; }
 
     public IReadOnlyList<string> IgnoreMalwareReports { get; init; } = [];
+
+    public bool NoMalwareOwners { get; init; }
 
     public bool NoCache { get; init; }
 
@@ -103,6 +110,9 @@ record Options
                     break;
                 case "--no-malware-list":
                     options = options with { NoMalwareList = true };
+                    break;
+                case "--no-malware-owners":
+                    options = options with { NoMalwareOwners = true };
                     break;
                 case "--ignore-malware-report":
                     var given = Value();

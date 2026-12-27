@@ -230,6 +230,59 @@ public sealed class NuGetFeed :
         return stream;
     }
 
+    public async Task<IReadOnlyList<string>?> GetOwners(string id, Cancel cancel = default)
+    {
+        var index = await Resource<ServiceIndexResourceV3>(cancel);
+        var container = index.GetServiceEntryUri(ServiceTypes.PackageBaseAddress);
+        if (container == null)
+        {
+            return [];
+        }
+
+        // The feed is asked first whether the package is there at all. It answers from a CDN, and most of
+        // what is asked about here was deleted long ago.
+        var listing = $"{container.AbsoluteUri.TrimEnd('/')}/{Uri.EscapeDataString(id.ToLowerInvariant())}/index.json";
+        NuGetVersion? latest;
+        using (var response = await http.Direct.GetAsync(listing, cancel))
+        {
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                return null;
+            }
+
+            response.EnsureSuccessStatusCode();
+            await using var stream = await response.Content.ReadAsStreamAsync(cancel);
+            using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancel);
+            latest = document.RootElement.TryGetProperty("versions", out var listed) && listed.ValueKind == JsonValueKind.Array
+                ? listed
+                    .EnumerateArray()
+                    .Select(_ => NuGetVersion.TryParse(_.GetString(), out var version) ? version : null)
+                    .LastOrDefault(_ => _ != null)
+                : null;
+        }
+
+        if (latest == null)
+        {
+            return null;
+        }
+
+        // No API of the feed says who owns a package whose versions are all unlisted. Its page does.
+        var details = await repository.GetResourceAsync<PackageDetailsUriResourceV3>(cancel);
+        if (details?.GetUri(id, latest) is not { } page)
+        {
+            return [];
+        }
+
+        using var shown = await http.Direct.GetAsync(page, cancel);
+        if (shown.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        shown.EnsureSuccessStatusCode();
+        return GalleryPage.Owners(await shown.Content.ReadAsStringAsync(cancel));
+    }
+
     // Downloads are read once and thrown away: what is kept is the facts read from them
     static FileStream TempStream() =>
         new(

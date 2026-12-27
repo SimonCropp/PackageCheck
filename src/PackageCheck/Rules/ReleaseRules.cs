@@ -40,6 +40,11 @@ record ReleaseInput(string Version)
     public IReadOnlyList<MalwareReport> SetAside { get; init; } = [];
 
     public IReadOnlyList<MaliciousDependency> MaliciousDependencies { get; init; } = [];
+
+    /// <summary>
+    /// Owners of this package that also own another package reported as malicious.
+    /// </summary>
+    public IReadOnlyList<SharedOwner> SharedOwners { get; init; } = [];
 }
 
 /// <summary>
@@ -217,6 +222,13 @@ static class ReleaseRules
             (facts.AuthorSigner == null || !facts.AuthorSigner.Contains("Microsoft", StringComparison.OrdinalIgnoreCase)))
         {
             Hold("PC106", $"the id starts with Microsoft. but the package is neither owned nor signed by Microsoft (owners: {Join(facts.Owners)})");
+        }
+
+        // A standing fact as well, and one that says nothing about this release: it holds for every
+        // version the owner has a hand in
+        foreach (var shared in input.SharedOwners.OrderBy(_ => _.Owner, StringComparer.OrdinalIgnoreCase))
+        {
+            findings.Add(MalwareRules.SharedOwner(shared));
         }
 
         var previous = input.PreviousFacts;

@@ -74,6 +74,48 @@ class FakeFeed :
 
     public Task<Stream?> OpenSymbols(string id, string version, Cancel cancel = default) =>
         Task.FromResult<Stream?>(null);
+
+    readonly Dictionary<string, string[]> owners = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Says who owns a package today. A package that has not been given owners is one the feed does
+    /// not have when it is asked who owns it.
+    /// </summary>
+    public FakeFeed Own(string id, params string[] names)
+    {
+        owners[id] = names;
+        return this;
+    }
+
+    /// <summary>
+    /// Takes a package off the feed, as far as who owns it goes.
+    /// </summary>
+    public FakeFeed Disown(string id)
+    {
+        owners.Remove(id);
+        return this;
+    }
+
+    /// <summary>
+    /// Every package whose owners were asked for.
+    /// </summary>
+    public System.Collections.Concurrent.ConcurrentQueue<string> OwnersAsked { get; } = new();
+
+    /// <summary>
+    /// When set, asking who owns a package fails with this.
+    /// </summary>
+    public Exception? OwnersFailure { get; set; }
+
+    public Task<IReadOnlyList<string>?> GetOwners(string id, Cancel cancel = default)
+    {
+        OwnersAsked.Enqueue(id);
+        if (OwnersFailure != null)
+        {
+            throw OwnersFailure;
+        }
+
+        return Task.FromResult<IReadOnlyList<string>?>(owners.GetValueOrDefault(id));
+    }
 }
 
 class FixedTime(DateTimeOffset now) :

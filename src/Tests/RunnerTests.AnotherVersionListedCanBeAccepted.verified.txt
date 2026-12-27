@@ -4,6 +4,7 @@
     Output:
 1 repository, 1 package version
 Looked up in a list of 1 malicious package: none in use
+Owners of listed packages still on nuget.org: none
 
 Release      Hold 1
 Integrity    Declared 1
@@ -23,6 +24,7 @@ Alpha: no snapshot yet. Run again with --accept to keep {root}/Alpha/packagechec
     Output:
 1 repository, 1 package version
 Looked up in a list of 1 malicious package: none in use
+Owners of listed packages still on nuget.org: none
 
 Release      Hold 1
 Integrity    Declared 1
@@ -42,6 +44,7 @@ Alpha: first snapshot written to {root}/Alpha/packagecheck.verified.md
     Output:
 1 repository, 1 package version
 Looked up in a list of 1 malicious package: none in use
+Owners of listed packages still on nuget.org: none
 
 Release      Hold 1
 Integrity    Declared 1

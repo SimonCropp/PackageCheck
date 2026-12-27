@@ -13,12 +13,17 @@ namespace PackageCheck;
 /// <param name="malware">
 /// Packages reported as malicious. One that is named there is not read. Null to look nothing up.
 /// </param>
+/// <param name="malwareOwners">
+/// Who owns the packages reported as malicious. A package that shares an owner with one of them is
+/// held. Null to look nothing up.
+/// </param>
 public class PackageChecker(
     IPackageFeed feed,
     FactsCache? cache = null,
     TimeProvider? time = null,
     ISourceHost? host = null,
-    IMalwareList? malware = null)
+    IMalwareList? malware = null,
+    IMalwareOwners? malwareOwners = null)
 {
     readonly TimeProvider time = time ?? TimeProvider.System;
     readonly ConcurrentDictionary<string, Lazy<Task<PackageFacts?>>> facts = new(StringComparer.OrdinalIgnoreCase);
@@ -115,7 +120,8 @@ public class PackageChecker(
                 NewDependencies = await NewDependencies(currentFacts, previousFacts, cancel),
                 MaliciousVersions = reports,
                 SetAside = setAside,
-                MaliciousDependencies = await MaliciousDependencies(currentFacts, cancel)
+                MaliciousDependencies = await MaliciousDependencies(currentFacts, cancel),
+                SharedOwners = await SharedOwners(currentFacts, cancel)
             });
 
         var (repository, state) = await LatestRepository(id, comparable, currentFacts, cancel);
@@ -211,6 +217,30 @@ public class PackageChecker(
                         .Where(_ => _.SetAside)
                         .ToList()
                 });
+        }
+
+        return result;
+    }
+
+    // The owners are the ones nuget.org wrote into the package when it was published. The package's own
+    // reports are left out: those are said by the findings about the package itself.
+    async Task<IReadOnlyList<SharedOwner>> SharedOwners(PackageFacts? packageFacts, Cancel cancel)
+    {
+        if (malwareOwners == null || packageFacts == null)
+        {
+            return [];
+        }
+
+        var result = new List<SharedOwner>();
+        foreach (var owner in packageFacts.Owners)
+        {
+            var listed = (await malwareOwners.GetListed(owner, cancel))
+                .Where(_ => !string.Equals(_.Id, packageFacts.Id, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            if (listed.Count > 0)
+            {
+                result.Add(new(owner, listed));
+            }
         }
 
         return result;

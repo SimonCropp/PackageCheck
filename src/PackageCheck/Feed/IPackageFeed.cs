@@ -30,4 +30,10 @@ public interface IPackageFeed
     /// A seekable stream over the .snupkg, or null when none was published.
     /// </summary>
     Task<Stream?> OpenSymbols(string id, string version, Cancel cancel = default);
+
+    /// <summary>
+    /// Who owns the package on the feed today, without reading the package. Null when the feed has no
+    /// such package, and empty when it has the package and does not say who owns it.
+    /// </summary>
+    Task<IReadOnlyList<string>?> GetOwners(string id, Cancel cancel = default);
 }

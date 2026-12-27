@@ -4,6 +4,7 @@
     Output:
 1 repository, 2 package versions
 Looked up in a list of 1 malicious package: 1 in use
+Owners of listed packages still on nuget.org: none
 
 Release      Pass 1, Block 1
 Integrity    Declared 1, Unknown 1
@@ -28,6 +29,7 @@ The run fails for as long as these are in use, whatever the snapshot says.
     Output:
 1 repository, 2 package versions
 Looked up in a list of 1 malicious package: none in use
+Owners of listed packages still on nuget.org: none
 Malware reports set aside: MAL-2026-10
 Set aside, and naming nothing in use: MAL-2026-99
 
@@ -69,6 +71,7 @@ Alpha: snapshot updated at {root}/Alpha/packagecheck.verified.md
     Output:
 1 repository, 2 package versions
 Looked up in a list of 1 malicious package: none in use
+Owners of listed packages still on nuget.org: none
 Malware reports set aside: MAL-2026-10
 Set aside, and naming nothing in use: MAL-2026-99
 

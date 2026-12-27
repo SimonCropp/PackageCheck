@@ -1,0 +1,79 @@
+﻿{
+  before: {
+    Exit: 1,
+    Output:
+1 repository, 1 package version
+Looked up in a list of 2 malicious packages: none in use
+Owners of listed packages still on nuget.org: 1. Packages in use that share one: 1
+
+Release      Hold 1
+Integrity    Declared 1
+Stewardship  Active 1
+Exposure     None 1
+
+Needs attention:
+  Acme.Widget 1.1.0: Hold, Declared, Active, None
+    PC116: owner mallory also owns a package listed as malicious: Acme.Trap
+
+Alpha: no snapshot yet. Run again with --accept to keep {root}/Alpha/packagecheck.received.md
+    1 package measured
+
+  },
+  accepted: {
+    Exit: 0,
+    Output:
+1 repository, 1 package version
+Looked up in a list of 2 malicious packages: none in use
+Owners of listed packages still on nuget.org: 1. Packages in use that share one: 1
+
+Release      Hold 1
+Integrity    Declared 1
+Stewardship  Active 1
+Exposure     None 1
+
+Needs attention:
+  Acme.Widget 1.1.0: Hold, Declared, Active, None
+    PC116: owner mallory also owns a package listed as malicious: Acme.Trap
+
+Alpha: first snapshot written to {root}/Alpha/packagecheck.verified.md
+    1 package measured
+
+  },
+  afterAccepting: {
+    Exit: 0,
+    Output:
+1 repository, 1 package version
+Looked up in a list of 2 malicious packages: none in use
+Owners of listed packages still on nuget.org: 1. Packages in use that share one: 1
+
+Release      Hold 1
+Integrity    Declared 1
+Stewardship  Active 1
+Exposure     None 1
+
+Needs attention:
+  Acme.Widget 1.1.0: Hold, Declared, Active, None
+    PC116: owner mallory also owns a package listed as malicious: Acme.Trap
+
+Alpha: matches the snapshot
+
+  },
+  ownersNotAsked: {
+    Exit: 1,
+    Output:
+1 repository, 1 package version
+Looked up in a list of 2 malicious packages: none in use
+
+Release      Pass 1
+Integrity    Declared 1
+Stewardship  Active 1
+Exposure     None 1
+
+Alpha: differs from the snapshot. Run again with --accept to keep {root}/Alpha/packagecheck.received.md
+    Acme.Widget:
+      - Release: Hold
+      -   PC116: owner mallory also owns a package listed as malicious: Acme.Trap
+      + Release: Pass
+
+  }
+}

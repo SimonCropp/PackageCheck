@@ -25,7 +25,11 @@ class Runner(
         var exemptions = malware == null || options.IgnoreMalwareReports.Count == 0
             ? null
             : new MalwareExemptions(malware, options.IgnoreMalwareReports);
-        var checker = new PackageChecker(feed, cache, time, host, exemptions ?? malware);
+        // Built over the exemptions, so that a report set aside counts against no owner either
+        var owners = malware == null || options.NoMalwareOwners
+            ? null
+            : new MalwareOwners(exemptions ?? malware, feed, cache?.Directory, time);
+        var checker = new PackageChecker(feed, cache, time, host, exemptions ?? malware, owners);
         if (options.History is { } releases)
         {
             return await new HistoryRun(feed, checker, output).Run(wanted, releases, cancel);
@@ -86,6 +90,18 @@ class Runner(
             var listed = all.Count(_ => _.MalwareFindings().Any());
             var known = Count(await malware.CountPackages(cancel), "malicious package", "malicious packages");
             output.WriteLine($"Looked up in a list of {known}: {(listed == 0 ? "none in use" : $"{listed} in use")}");
+        }
+
+        if (owners != null && all.Count > 0)
+        {
+            var sharing = all.Count(_ => _.Release.Findings.Any(finding => finding.Rule == "PC116"));
+            var known = await owners.CountOwners(cancel);
+            var found = known == 0
+                ? "none"
+                : sharing == 0
+                    ? $"{known}, none with a package in use"
+                    : $"{known}. Packages in use that share one: {sharing}";
+            output.WriteLine($"Owners of listed packages still on nuget.org: {found}");
         }
 
         // Everything in use has been looked up by now, so an exemption nothing met is one nothing needs

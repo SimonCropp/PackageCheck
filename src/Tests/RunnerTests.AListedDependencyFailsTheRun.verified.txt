@@ -4,6 +4,7 @@
     Output:
 1 repository, 1 package version
 Looked up in a list of 2 malicious packages: 1 in use
+Owners of listed packages still on nuget.org: none
 
 Release      Block 1
 Integrity    Declared 1
@@ -28,6 +29,7 @@ The run fails for as long as these are in use, whatever the snapshot says.
     Output:
 1 repository, 1 package version
 Looked up in a list of 2 malicious packages: 1 in use
+Owners of listed packages still on nuget.org: none
 
 Release      Block 1
 Integrity    Declared 1
