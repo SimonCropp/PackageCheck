@@ -2,7 +2,7 @@
 
 Measures the NuGet packages a repository uses and snapshots the result, so a package whose measure changes shows up as a diff in a pull request or a failed scheduled run.
 
-There is no score. A single number hides which of several unrelated things went wrong, and rewards whatever is easy to count. PackageCheck gives four separate answers for each package, each with the findings that decided it:
+There is no score. A single number hides which of several unrelated things went wrong, and rewards whatever is cheap to count. PackageCheck gives four separate answers for each package, each with the findings that decided it:
 
 | Answer | Values | Question |
 | --- | --- | --- |
