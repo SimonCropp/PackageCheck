@@ -469,12 +469,22 @@ Run over one package that is not on the list, and whose owner also owns a packag
 
 The tool is a thin layer over the `PackageCheck` package.
 
+<!-- snippet: CheckAPackage -->
+<a id='snippet-CheckAPackage'></a>
 ```cs
-using var feed = new NuGetFeed(cacheDirectory: FactsCache.DefaultDirectory);
-using var gitHub = new GitHubSourceHost(Environment.GetEnvironmentVariable("GITHUB_TOKEN"), FactsCache.DefaultDirectory);
-using var malware = new OpenSsfMalwareList(FactsCache.DefaultDirectory);
-var owners = new MalwareOwners(malware, feed, FactsCache.DefaultDirectory);
-var checker = new PackageChecker(feed, FactsCache.Default, host: gitHub, malware: malware, malwareOwners: owners, ownerSearch: feed);
+var directory = FactsCache.DefaultDirectory;
+using var feed = new NuGetFeed(cacheDirectory: directory);
+var token = Environment.GetEnvironmentVariable("GITHUB_TOKEN");
+using var gitHub = new GitHubSourceHost(token, directory);
+using var malware = new OpenSsfMalwareList(directory);
+var owners = new MalwareOwners(malware, feed, directory);
+var checker = new PackageChecker(
+    feed,
+    FactsCache.Default,
+    host: gitHub,
+    malware: malware,
+    malwareOwners: owners,
+    ownerSearch: feed);
 
 var measure = await checker.Check("Serilog.Sinks.File", "8.0.0");
 
@@ -484,6 +494,8 @@ foreach (var finding in measure.Release.Findings)
     Console.WriteLine($"{finding.Rule}: {finding.Message}");
 }
 ```
+<sup><a href='/src/Tests/Snippets.cs#L12-L36' title='Snippet source file'>snippet source</a> | <a href='#snippet-CheckAPackage' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
 
 `SnapshotRenderer.Render` turns measures into the snapshot text, and `SnapshotStore.Compare` does the verified and received file handling. `MalwareExemptions` wraps a malware list to set named reports aside, and `measure.MalwareFindings()` gives the findings that no snapshot makes acceptable.
 
