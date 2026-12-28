@@ -35,4 +35,74 @@ public class Snippets
 
         #endregion
     }
+
+    const string quietSource = "public class Widget { public int Add(int left, int right) => left + right; }";
+
+    static byte[] Package(string id, string version) =>
+        PackageFactory.Create(
+            id,
+            version,
+            PackageFactory.SourceMetadata,
+            ($"lib/net8.0/{id}.dll", Compiler.Compile(quietSource, id)));
+
+    // Nothing here leaves the machine, so unlike the example above this one runs with the other tests.
+    // The checker is made inside the example and so has the system clock. The releases are dated from
+    // today for that reason: how long ago they were made is then the same on any day this runs.
+    [Test]
+    public async Task KeepASnapshot()
+    {
+        using var directory = new TempDirectory();
+        var repository = directory.Path;
+        var today = DateTimeOffset.UtcNow;
+        var feed = new FakeFeed()
+            .Add("Acme.Widget", "1.0.0", today.AddDays(-400), Package("Acme.Widget", "1.0.0"))
+            .Add("Acme.Widget", "1.0.1", today.AddDays(-20), Package("Acme.Widget", "1.0.1"))
+            .Add("Acme.Gadget", "2.0.0", today.AddDays(-20), Package("Acme.Gadget", "2.0.0"));
+        var malware = new FakeMalwareList()
+            .Add("MAL-2024-11505", "Acme.Widget", "1.0.1")
+            .Add("MAL-2025-6", "Acme.Gadget", "2.0.0");
+
+        #region KeepASnapshot
+
+        // One report is set aside, for a package judged wrongly listed
+        var exemptions = new MalwareExemptions(malware, ["MAL-2024-11505"]);
+        var checker = new PackageChecker(feed, malware: exemptions);
+        PackageMeasure[] measures =
+        [
+            await checker.Check("Acme.Widget", "1.0.1"),
+            await checker.Check("Acme.Gadget", "2.0.0")
+        ];
+
+        // Compared with the verified file, and kept beside it when it differs
+        var path = Path.Combine(repository, SnapshotStore.DefaultFileName);
+        var text = SnapshotRenderer.Render(measures);
+        var result = await SnapshotStore.Compare(path, text, accept: false);
+        foreach (var change in result.Changes)
+        {
+            Console.WriteLine(change);
+        }
+
+        // What no snapshot makes acceptable: a package on the malware list
+        foreach (var measure in measures)
+        {
+            foreach (var finding in measure.MalwareFindings())
+            {
+                Console.WriteLine($"{measure.Id}: {finding.Message}");
+            }
+        }
+
+        #endregion
+
+        await Verify(
+                new
+                {
+                    result.Outcome,
+                    result.IsFirst,
+                    result.Changes,
+                    received = Path.GetFileName(result.ReceivedPath),
+                    setAside = exemptions.Used,
+                    listed = measures.SelectMany(_ => _.MalwareFindings().Select(finding => $"{_.Id}: {finding.Message}"))
+                })
+            .AppendContentAsFile(await File.ReadAllTextAsync(result.ReceivedPath!), "md", "snapshot");
+    }
 }

@@ -1,0 +1,14 @@
+﻿{
+  Outcome: Differs,
+  IsFirst: true,
+  Changes: [
+    2 packages measured
+  ],
+  received: packagecheck.received.md,
+  setAside: [
+    MAL-2024-11505
+  ],
+  listed: [
+    Acme.Gadget: this version is listed as malicious (MAL-2025-6)
+  ]
+}

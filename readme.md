@@ -501,7 +501,40 @@ foreach (var finding in measure.Release.Findings)
 <sup><a href='/src/Tests/Snippets.cs#L12-L36' title='Snippet source file'>snippet source</a> | <a href='#snippet-CheckAPackage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`SnapshotRenderer.Render` turns measures into the snapshot text, and `SnapshotStore.Compare` does the verified and received file handling. `MalwareExemptions` wraps a malware list to set named reports aside, and `measure.MalwareFindings()` gives the findings that no snapshot makes acceptable.
+`SnapshotRenderer.Render` turns measures into the snapshot text, and `SnapshotStore.Compare` does the verified and received file handling. `MalwareExemptions` wraps a malware list to set named reports aside, and `measure.MalwareFindings()` gives the findings that no snapshot makes acceptable. With `feed` and `malware` as above, and `repository` the directory the snapshot is kept in:
+
+<!-- snippet: KeepASnapshot -->
+<a id='snippet-KeepASnapshot'></a>
+```cs
+// One report is set aside, for a package judged wrongly listed
+var exemptions = new MalwareExemptions(malware, ["MAL-2024-11505"]);
+var checker = new PackageChecker(feed, malware: exemptions);
+PackageMeasure[] measures =
+[
+    await checker.Check("Acme.Widget", "1.0.1"),
+    await checker.Check("Acme.Gadget", "2.0.0")
+];
+
+// Compared with the verified file, and kept beside it when it differs
+var path = Path.Combine(repository, SnapshotStore.DefaultFileName);
+var text = SnapshotRenderer.Render(measures);
+var result = await SnapshotStore.Compare(path, text, accept: false);
+foreach (var change in result.Changes)
+{
+    Console.WriteLine(change);
+}
+
+// What no snapshot makes acceptable: a package on the malware list
+foreach (var measure in measures)
+{
+    foreach (var finding in measure.MalwareFindings())
+    {
+        Console.WriteLine($"{measure.Id}: {finding.Message}");
+    }
+}
+```
+<sup><a href='/src/Tests/Snippets.cs#L65-L94' title='Snippet source file'>snippet source</a> | <a href='#snippet-KeepASnapshot' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
 
 Facts read from a package version never change, so they are kept in `.packagecheck` in the user profile. Answers that drift (stewardship, exposure, whether a version is still listed or has been reported as malicious) are worked out on every run.
 
