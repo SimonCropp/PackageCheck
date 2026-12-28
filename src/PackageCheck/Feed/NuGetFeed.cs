@@ -237,13 +237,13 @@ public sealed class NuGetFeed :
         return stream;
     }
 
-    public async Task<IReadOnlyList<string>?> GetOwners(string id, Cancel cancel = default)
+    public async Task<PackageOwners?> GetOwners(string id, Cancel cancel = default)
     {
         var index = await Resource<ServiceIndexResourceV3>(cancel);
         var container = index.GetServiceEntryUri(ServiceTypes.PackageBaseAddress);
         if (container == null)
         {
-            return [];
+            return new(id, []);
         }
 
         // The feed is asked first whether the package is there at all. It answers from a CDN, and most of
@@ -277,7 +277,7 @@ public sealed class NuGetFeed :
         var details = await repository.GetResourceAsync<PackageDetailsUriResourceV3>(cancel);
         if (details?.GetUri(id, latest) is not { } page)
         {
-            return [];
+            return new(id, []);
         }
 
         using var shown = await http.Direct.GetAsync(page, cancel);
@@ -287,7 +287,8 @@ public sealed class NuGetFeed :
         }
 
         shown.EnsureSuccessStatusCode();
-        return GalleryPage.Owners(await shown.Content.ReadAsStringAsync(cancel));
+        var html = await shown.Content.ReadAsStringAsync(cancel);
+        return new(GalleryPage.Id(html, id), GalleryPage.Owners(html));
     }
 
     public async Task<PackageListing?> FindListing(string id, Cancel cancel = default)

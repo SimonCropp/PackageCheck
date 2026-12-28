@@ -33,7 +33,17 @@ public interface IPackageFeed
 
     /// <summary>
     /// Who owns the package on the feed today, without reading the package. Null when the feed has no
-    /// such package, and empty when it has the package and does not say who owns it.
+    /// such package.
     /// </summary>
-    Task<IReadOnlyList<string>?> GetOwners(string id, Cancel cancel = default);
+    Task<PackageOwners?> GetOwners(string id, Cancel cancel = default);
 }
+
+/// <summary>
+/// Who owns a package on the feed today.
+/// </summary>
+/// <param name="Id">
+/// The package id as the feed spells it, which need not be how it was asked for. Where the feed does not
+/// say, the id as it was asked for.
+/// </param>
+/// <param name="Owners">The owners. Empty when the feed has the package and does not say who owns it.</param>
+public record PackageOwners(string Id, IReadOnlyList<string> Owners);

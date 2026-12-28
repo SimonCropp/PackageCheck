@@ -75,15 +75,16 @@ class FakeFeed :
     public Task<Stream?> OpenSymbols(string id, string version, Cancel cancel = default) =>
         Task.FromResult<Stream?>(null);
 
-    readonly Dictionary<string, string[]> owners = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, PackageOwners> owners = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Says who owns a package today. A package that has not been given owners is one the feed does
-    /// not have when it is asked who owns it.
+    /// not have when it is asked who owns it. The id is spelled here as the feed spells it, however it
+    /// is asked for.
     /// </summary>
     public FakeFeed Own(string id, params string[] names)
     {
-        owners[id] = names;
+        owners[id] = new(id, names);
         return this;
     }
 
@@ -106,7 +107,7 @@ class FakeFeed :
     /// </summary>
     public Exception? OwnersFailure { get; set; }
 
-    public Task<IReadOnlyList<string>?> GetOwners(string id, Cancel cancel = default)
+    public Task<PackageOwners?> GetOwners(string id, Cancel cancel = default)
     {
         OwnersAsked.Enqueue(id);
         if (OwnersFailure != null)
@@ -114,7 +115,7 @@ class FakeFeed :
             throw OwnersFailure;
         }
 
-        return Task.FromResult<IReadOnlyList<string>?>(owners.GetValueOrDefault(id));
+        return Task.FromResult(owners.GetValueOrDefault(id));
     }
 }
 

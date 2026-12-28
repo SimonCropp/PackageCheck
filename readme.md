@@ -70,20 +70,23 @@ nuget.org's search is asked two more things. For an id with dots in it: who owns
 
 Exit code 0 means every snapshot matches, 1 means one differs (or a version is inside the cooldown, or a package on the malware list is in use), and 2 means the run could not be completed. When any package cannot be measured, no snapshot is written or compared: a snapshot made from part of the answer would show packages vanishing that have not. The same goes for a malware list that cannot be fetched, which would otherwise read as every package being clean, for owners of listed packages that cannot be read, and for a search that cannot be asked.
 
-The console output is a tally of each answer and a list of the packages that need attention:
+The console output is a tally of each answer and a list of the packages that need attention, most of which are left out here:
 
 ```
-72 repositories, 241 package versions
+72 repositories, 244 package versions
 Looked up in a list of 786 malicious packages: none in use
+Owners of listed packages still on nuget.org: 9, none with a package in use
 
-Release      Pass 233, Hold 8
-Integrity    Source linked 141, Declared 66, None 34
-Stewardship  Active 228, Stable 12, At risk 1
-Exposure     None 241
+Release      Pass 234, Hold 10
+Integrity    Source linked 143, Declared 66, None 35
+Stewardship  Active 231, Stable 12, At risk 1
+Exposure     None 244
 
 Needs attention:
+  ...
   Serilog.Sinks.File 8.0.0: Hold, Source linked, Active, None
     PC142: source repository changed since 7.0.0: was https://github.com/serilog/serilog-sinks-file, now https://github.com/serilog/serilog
+  ...
 ```
 
 
@@ -334,7 +337,7 @@ PC108, PC109, PC110, PC114, PC115 and PC116 are not about what a release changed
 
 PC108 and PC110 mean that using the package is using malware, and they are the one thing a snapshot does not make acceptable: the run fails every time, accepted or not. PC109 and PC114 say only that malware is near, and are looked at once and accepted like any other Hold. PC115 is the record of a report someone chose to set aside. It stays in the snapshot for as long as the report stands, so the snapshot changes on the day the report is withdrawn.
 
-PC116 says that an account able to publish the package has also published something reported as malicious. That is a reason to look, and not a verdict: the account may belong to whoever wrote the malware, or to an ordinary developer who had one package taken over, or the report may be wrong. The finding names each listed package with the ids of its reports, which is where to start reading. It is accepted like any other Hold, and goes when the listed package is deleted or its report is withdrawn or set aside. The owners compared are the ones nuget.org recorded in the version in use when it was published, and the ones the listed package has now.
+PC116 says that an account able to publish the package has also published something reported as malicious. That is a reason to look, and not a verdict: the account may belong to whoever wrote the malware, or to an ordinary developer who had one package taken over, or the report may be wrong. The finding names each listed package as nuget.org spells it, with the ids of its reports, which is where to start reading. It is accepted like any other Hold, and goes when the listed package is deleted or its report is withdrawn or set aside. The owners compared are the ones nuget.org recorded in the version in use when it was published, and the ones the listed package has now.
 
 
 ### Integrity
@@ -393,14 +396,14 @@ Numbers from December 2026. `packagecheck --history` repeats the first of these 
 
 ### Ordinary releases
 
-The last six releases of each of the 222 packages the [VerifyTests](https://github.com/VerifyTests) repositories use (those under 25 MB), each compared with the release before it: 1,306 releases. None is known to be malicious, so every one that was held is a false alarm.
+The last six releases of each of the 223 packages the [VerifyTests](https://github.com/VerifyTests) repositories use (those under 25 MB), each compared with the release before it: 1,308 releases. None is known to be malicious, so every one that was held is a false alarm.
 
 | | Releases | |
 | --- | --- | --- |
-| Held or blocked | 52 | 4.0% |
+| Held or blocked | 53 | 4.1% |
 | Blocked | 2 | 0.15% |
 
-41 of the 222 packages had at least one.
+42 of the 223 packages had at least one.
 
 | Rule | Releases | What they were |
 | --- | --- | --- |
@@ -410,7 +413,8 @@ The last six releases of each of the 222 packages the [VerifyTests](https://gith
 | PC142 | 7 | Repositories split, merged, or transferred to another owner |
 | PC113, PC121 | 4 each | |
 | PC102, PC104 | 2 each | An account renamed, a certificate reissued under a new name |
-| PC112, PC131 | 1 each | |
+| PC131 | 2 | A dependency that was less than 30 days old when the release took it on |
+| PC112 | 1 | |
 
 Both blocks (PC190) were a package handed to a new maintainer who added build tasks in the same release.
 
@@ -442,7 +446,7 @@ Almost all known NuGet malware, then, is a package that was new, not a bad relea
  * Every package is looked up in the list itself (PC108, PC109, PC110, PC114).
  * The 17 listed packages still on nuget.org are owned by nine accounts, and a package in use that one of those accounts owns is held (PC116).
 
-Run over a repository that names three of the listed packages (one deleted from nuget.org, two still there with every version unlisted), all three come back `Block` and `Critical`, nothing of them is downloaded, and the run fails whether or not the snapshot has been accepted. None of the 241 package versions the VerifyTests repositories use, nor anything those depend on, is on the list.
+Run over a repository that names three of the listed packages (one deleted from nuget.org, two still there with every version unlisted), all three come back `Block` and `Critical`, nothing of them is downloaded, and the run fails whether or not the snapshot has been accepted. None of the 244 package versions the VerifyTests repositories use, nor anything those depend on, is on the list.
 
 Run over one package that is not on the list, and whose owner also owns a package with one listed version, the package comes back `Hold` for PC116 and for nothing else. No copy of it is kept.
 
@@ -512,6 +516,6 @@ Four kinds of download are kept there as well, by [Replicant](https://github.com
 
 GitHub's answer depends on the token it was asked with, so an answer is kept for each token, told apart by a hash and never by the token. A CI job gets a new token every run, so there the kept GitHub answers save nothing.
 
-Who owns the packages on the malware list is kept beside those, in `malware-owners-1.json`: for each listed package, when nuget.org was asked and who owned it then, or that it was gone.
+Who owns the packages on the malware list is kept beside those, in `malware-owners-2.json`: for each listed package, when nuget.org was asked, how it spelled the id and who owned it then, or that it was gone.
 
 Package files are not kept at all. A version that is not already in the global packages folder is downloaded to a temporary file, read, and deleted, and no copy goes into NuGet's own cache. What NuGet's client does keep there, as it does for a restore, is the list of each package's versions. `--no-cache` uses nothing in `.packagecheck` and puts nothing there.
