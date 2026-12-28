@@ -6,7 +6,8 @@ class Runner(
     TextWriter output,
     TimeProvider? time = null,
     ISourceHost? host = null,
-    IMalwareList? malware = null)
+    IMalwareList? malware = null,
+    IOwnerSearch? ownerSearch = null)
 {
     readonly TimeProvider time = time ?? TimeProvider.System;
 
@@ -29,7 +30,7 @@ class Runner(
         var owners = malware == null || options.NoMalwareOwners
             ? null
             : new MalwareOwners(exemptions ?? malware, feed, cache?.Directory, time);
-        var checker = new PackageChecker(feed, cache, time, host, exemptions ?? malware, owners);
+        var checker = new PackageChecker(feed, cache, time, host, exemptions ?? malware, owners, options.NoOwnerSearch ? null : ownerSearch);
         if (options.History is { } releases)
         {
             return await new HistoryRun(feed, checker, output).Run(wanted, releases, cancel);

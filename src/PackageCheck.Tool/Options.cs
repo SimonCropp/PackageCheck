@@ -31,7 +31,10 @@ record Options
                              report was set aside. Can be given more than once.
         --no-malware-owners  Do not ask nuget.org who owns the packages on that list. A package that
                              shares an owner with one of them is then not held for it.
-        --no-cache           Read every package again, ignoring what was kept from earlier runs.
+        --no-owner-search    Do not ask nuget.org's search who owns what. A package is then not held
+                             for an id that starts with someone else's package, and an added owner
+                             is named without saying what else that account owns.
+        --no-cache          Read every package again, ignoring what was kept from earlier runs.
         --verbose            List every package, not only those that need attention.
         --help               Show this text.
 
@@ -48,6 +51,10 @@ record Options
 
         nuget.org is asked who owns the listed packages it still has, and a package in use that
         shares an owner with one of them is held. Only listed packages are asked about.
+
+        nuget.org's search is asked about each package an id in use starts with (Acme.Widget, for
+        Acme.Widget.Extras), and about each account added as an owner of a package in use. Those
+        ids and account names are sent to nuget.org, which already serves the packages.
         """;
 
     public IReadOnlyList<string> Paths { get; init; } = [];
@@ -69,6 +76,8 @@ record Options
     public IReadOnlyList<string> IgnoreMalwareReports { get; init; } = [];
 
     public bool NoMalwareOwners { get; init; }
+
+    public bool NoOwnerSearch { get; init; }
 
     public bool NoCache { get; init; }
 
@@ -113,6 +122,9 @@ record Options
                     break;
                 case "--no-malware-owners":
                     options = options with { NoMalwareOwners = true };
+                    break;
+                case "--no-owner-search":
+                    options = options with { NoOwnerSearch = true };
                     break;
                 case "--ignore-malware-report":
                     var given = Value();

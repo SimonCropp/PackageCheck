@@ -14,7 +14,8 @@
     MAL-2024-11505,
     MAL-2026-7
   ],
-  NoMalwareOwners: false,
+  NoMalwareOwners: true,
+  NoOwnerSearch: true,
   NoCache: true,
   Verbose: true,
   Help: false

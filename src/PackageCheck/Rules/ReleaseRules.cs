@@ -2,6 +2,13 @@ namespace PackageCheck;
 
 record NewDependency(string Id, bool OnFeed, DateTimeOffset? FirstPublished);
 
+/// <param name="Root">
+/// A package whose id this package's id starts with, and whose prefix nuget.org has reserved for its
+/// owners.
+/// </param>
+/// <param name="Owners">Who owns this package today. None of them owns the root.</param>
+record Outsider(string Root, IReadOnlyList<string> Owners);
+
 record ReleaseInput(string Version)
 {
     /// <summary>
@@ -45,6 +52,17 @@ record ReleaseInput(string Version)
     /// Owners of this package that also own another package reported as malicious.
     /// </summary>
     public IReadOnlyList<SharedOwner> SharedOwners { get; init; } = [];
+
+    /// <summary>
+    /// Set when the id starts with the id of a package that nobody who owns this one owns.
+    /// </summary>
+    public Outsider? Outsider { get; init; }
+
+    /// <summary>
+    /// For an owner added since the version before: whether that account owns another package
+    /// together with someone who already owned this one. An owner there is no telling for is left out.
+    /// </summary>
+    public IReadOnlyDictionary<string, bool> AddedOwners { get; init; } = new Dictionary<string, bool>();
 }
 
 /// <summary>
@@ -223,6 +241,12 @@ static class ReleaseRules
         {
             Hold("PC106", $"the id starts with Microsoft. but the package is neither owned nor signed by Microsoft (owners: {Join(facts.Owners)})");
         }
+        else if (input.Outsider is { } outsider)
+        {
+            // The same claim made of any other publisher. Who that publisher is comes from nuget.org,
+            // which has reserved the start of the id for the owners of the package it names.
+            Hold("PC117", $"the id starts with {outsider.Root}. but the package is not owned by anyone who owns {outsider.Root} (owners: {Join(outsider.Owners)})");
+        }
 
         // A standing fact as well, and one that says nothing about this release: it holds for every
         // version the owner has a hand in
@@ -257,7 +281,17 @@ static class ReleaseRules
                 }
                 else
                 {
-                    Hold("PC101", $"owner added {since}: {Join(added)}");
+                    // An account that already publishes with these owners is the usual way a project
+                    // takes on a maintainer. It is said and decides nothing: an account that was taken
+                    // over can be added to everything its victim owns in one go.
+                    string Annotate(string owner) =>
+                        input.AddedOwners.TryGetValue(owner, out var shares)
+                            ? shares
+                                ? $"{owner} (also owns other packages with an existing owner)"
+                                : $"{owner} (owns no other package with an existing owner)"
+                            : owner;
+
+                    Hold("PC101", $"owner added {since}: {Join(added.Select(Annotate))}");
                 }
             }
             else if (removed.Count > 0)

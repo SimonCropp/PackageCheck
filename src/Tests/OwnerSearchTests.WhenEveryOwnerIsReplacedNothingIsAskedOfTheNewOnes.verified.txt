@@ -1,0 +1,12 @@
+﻿{
+  Findings: [
+    {
+      Rule: PC102,
+      Message: every owner replaced since 1.0.0: was acme, now newcomer,
+      IsNote: false
+    }
+  ],
+  asked: [
+    who owns Acme
+  ]
+}

@@ -224,6 +224,27 @@ public class ReleaseRulesTests
         return Verify(Evaluate(Facts("1.0.0"), current));
     }
 
+    // PC106 has said whose name it is, and more exactly
+    [Test]
+    public async Task AClaimToBeMicrosoftIsSaidOnce()
+    {
+        var current = Facts("1.0.1") with
+        {
+            Id = "Microsoft.Acme.Widget"
+        };
+        var release = ReleaseRules.Evaluate(
+            new(current.Version)
+            {
+                Current = new(current.Version, released, true),
+                Previous = new("1.0.0", released.AddDays(-60), true),
+                Facts = current,
+                PreviousFacts = Facts("1.0.0"),
+                Outsider = new("Microsoft.Acme", ["acme"])
+            });
+
+        await Assert.That(string.Join(", ", release.Findings.Select(_ => _.Rule))).IsEqualTo("PC106");
+    }
+
     [Test]
     public async Task PreviousVersionSkipsPrereleaseAndUnlisted()
     {

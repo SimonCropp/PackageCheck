@@ -1,0 +1,11 @@
+﻿{
+  Verdict: Hold,
+  ComparedWith: 1.0.0,
+  Findings: [
+    {
+      Rule: PC117,
+      Message: the id starts with Acme.Widget. but the package is not owned by anyone who owns Acme.Widget (owners: newcomer),
+      IsNote: false
+    }
+  ]
+}

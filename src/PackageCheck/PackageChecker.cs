@@ -17,13 +17,18 @@ namespace PackageCheck;
 /// Who owns the packages reported as malicious. A package that shares an owner with one of them is
 /// held. Null to look nothing up.
 /// </param>
+/// <param name="ownerSearch">
+/// Asked who owns the packages an id starts with, and what else an added owner owns. Null to look
+/// nothing up.
+/// </param>
 public class PackageChecker(
     IPackageFeed feed,
     FactsCache? cache = null,
     TimeProvider? time = null,
     ISourceHost? host = null,
     IMalwareList? malware = null,
-    IMalwareOwners? malwareOwners = null)
+    IMalwareOwners? malwareOwners = null,
+    IOwnerSearch? ownerSearch = null)
 {
     readonly TimeProvider time = time ?? TimeProvider.System;
     readonly ConcurrentDictionary<string, Lazy<Task<PackageFacts?>>> facts = new(StringComparer.OrdinalIgnoreCase);
@@ -121,7 +126,9 @@ public class PackageChecker(
                 MaliciousVersions = reports,
                 SetAside = setAside,
                 MaliciousDependencies = await MaliciousDependencies(currentFacts, cancel),
-                SharedOwners = await SharedOwners(currentFacts, cancel)
+                SharedOwners = await SharedOwners(currentFacts, cancel),
+                Outsider = await FindOutsider(currentFacts, cancel),
+                AddedOwners = await AddedOwners(currentFacts, previousFacts, cancel)
             });
 
         var (repository, state) = await LatestRepository(id, comparable, currentFacts, cancel);
@@ -240,6 +247,75 @@ public class PackageChecker(
             if (listed.Count > 0)
             {
                 result.Add(new(owner, listed));
+            }
+        }
+
+        return result;
+    }
+
+    // Acme.Widget.Extras says by its name that it belongs with Acme.Widget. Whether a name is anyone's to
+    // belong with is nuget.org's call: it has to have reserved the start of the id for the owners of the
+    // package named. The nearest such package is the one the name claims.
+    async Task<Outsider?> FindOutsider(PackageFacts? packageFacts, Cancel cancel)
+    {
+        if (ownerSearch == null || packageFacts == null || packageFacts.Owners.Count == 0)
+        {
+            return null;
+        }
+
+        var id = packageFacts.Id;
+        for (var end = id.LastIndexOf('.'); end > 0; end = id.LastIndexOf('.', end - 1))
+        {
+            var root = await ownerSearch.FindListing(id[..end], cancel);
+            if (root is not { PrefixReserved: true, Owners.Count: > 0 })
+            {
+                continue;
+            }
+
+            if (Shares(root.Owners, packageFacts.Owners))
+            {
+                return null;
+            }
+
+            // The owners in the package are those of the day it was published. One of the root's owners
+            // may have been added since. And nuget.org may have reserved this id for its own owners,
+            // which settles whose it is.
+            var listing = await ownerSearch.FindListing(id, cancel);
+            if (listing == null ||
+                listing.PrefixReserved ||
+                listing.Owners.Count == 0 ||
+                Shares(root.Owners, listing.Owners))
+            {
+                return null;
+            }
+
+            return new(root.Id, listing.Owners.Order(StringComparer.OrdinalIgnoreCase).ToList());
+        }
+
+        return null;
+    }
+
+    static bool Shares(IReadOnlyList<string> left, IReadOnlyList<string> right) =>
+        left.Intersect(right, StringComparer.OrdinalIgnoreCase).Any();
+
+    // Asked only when some owners stayed: when every owner was replaced there is nobody for a new one to
+    // have been publishing with
+    async Task<IReadOnlyDictionary<string, bool>> AddedOwners(PackageFacts? current, PackageFacts? previous, Cancel cancel)
+    {
+        var result = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        if (ownerSearch == null ||
+            current == null ||
+            previous == null ||
+            !Shares(current.Owners, previous.Owners))
+        {
+            return result;
+        }
+
+        foreach (var owner in current.Owners.Except(previous.Owners, StringComparer.OrdinalIgnoreCase))
+        {
+            if (await ownerSearch.OwnsWith(owner, previous.Owners, current.Id, cancel) is { } shares)
+            {
+                result[owner] = shares;
             }
         }
 

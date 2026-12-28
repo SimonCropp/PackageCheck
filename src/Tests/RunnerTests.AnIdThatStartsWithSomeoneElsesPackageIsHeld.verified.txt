@@ -1,0 +1,34 @@
+﻿{
+  asked: {
+    Exit: 1,
+    Output:
+1 repository, 1 package version
+
+Release      Hold 1
+Integrity    Declared 1
+Stewardship  Active 1
+Exposure     None 1
+
+Needs attention:
+  Acme.Widget 1.1.0: Hold, Declared, Active, None
+    PC117: the id starts with Acme. but the package is not owned by anyone who owns Acme (owners: newcomer)
+
+Alpha: no snapshot yet. Run again with --accept to keep {root}/Alpha/packagecheck.received.md
+    1 package measured
+
+  },
+  notAsked: {
+    Exit: 1,
+    Output:
+1 repository, 1 package version
+
+Release      Pass 1
+Integrity    Declared 1
+Stewardship  Active 1
+Exposure     None 1
+
+Alpha: no snapshot yet. Run again with --accept to keep {root}/Alpha/packagecheck.received.md
+    1 package measured
+
+  }
+}

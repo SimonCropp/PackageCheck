@@ -1,0 +1,25 @@
+﻿{
+  Total: 4,
+  Packages: [
+    {
+      Id: Acme.Widget,
+      Owners: [
+        acme,
+        acme-build
+      ],
+      PrefixReserved: true
+    },
+    {
+      Id: Acme.Gadget,
+      Owners: [
+        acme
+      ],
+      PrefixReserved: false
+    },
+    {
+      Id: Acme.Orphan,
+      Owners: null,
+      PrefixReserved: false
+    }
+  ]
+}

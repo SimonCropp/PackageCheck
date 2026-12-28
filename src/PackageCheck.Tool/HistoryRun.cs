@@ -10,7 +10,7 @@ class HistoryRun(IPackageFeed feed, PackageChecker checker, TextWriter output)
 
     // Findings that hold for the package whatever the release did: how its id is spelled, who it claims
     // to be from, what the malware list says of it, and where the version stands on the feed today
-    static readonly string[] standing = ["PC106", "PC107", "PC108", "PC109", "PC110", "PC114", "PC115", "PC116", "PC151", "PC152", "PC153"];
+    static readonly string[] standing = ["PC106", "PC107", "PC108", "PC109", "PC110", "PC114", "PC115", "PC116", "PC117", "PC151", "PC152", "PC153"];
 
     public async Task<int> Run(IReadOnlyList<UsedPackage> used, int count, Cancel cancel)
     {

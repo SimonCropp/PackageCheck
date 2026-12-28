@@ -53,6 +53,9 @@ packagecheck [directories] [options]
                      report was set aside. Can be given more than once.
 --no-malware-owners  Do not ask nuget.org who owns the packages on that list. A package that
                      shares an owner with one of them is then not held for it.
+--no-owner-search    Do not ask nuget.org's search who owns what. A package is then not held
+                     for an id that starts with someone else's package, and an added owner
+                     is named without saying what else that account owns.
 --no-cache           Read every package again, ignoring what was kept from earlier runs.
 --verbose            List every package, not only those that need attention.
 ```
@@ -63,7 +66,9 @@ Every package, and every package it depends on, is looked up in the [OpenSSF mal
 
 nuget.org is then asked who owns each listed package it still has, and a package in use that shares an owner with one of them is held (PC116). Only the listed packages are asked about, so this too says nothing of which packages are in use. Nothing of a listed package is downloaded for it: the list of its versions says whether it is still there, and its page on nuget.org says who owns it. With nothing kept from an earlier run that is one request for each listed package (786 of them at the time of writing) and a second for each of the 17 still there, which takes about 15 seconds. The answers are kept: a package that is still there is asked about again after an hour, and one that is gone after a week.
 
-Exit code 0 means every snapshot matches, 1 means one differs (or a version is inside the cooldown, or a package on the malware list is in use), and 2 means the run could not be completed. When any package cannot be measured, no snapshot is written or compared: a snapshot made from part of the answer would show packages vanishing that have not. The same goes for a malware list that cannot be fetched, which would otherwise read as every package being clean, and for owners of listed packages that cannot be read.
+nuget.org's search is asked two more things. For an id with dots in it: who owns each package the id starts with (`Acme.Widget`, for `Acme.Widget.Extras`), and whether nuget.org has reserved that name for them (PC117). For an owner added since the version before: what else that account owns (the note on PC101). Those ids and account names go to nuget.org, which the packages come from anyway. With nothing kept that was 112 requests for the packages the VerifyTests repositories use, and each answer is used for an hour.
+
+Exit code 0 means every snapshot matches, 1 means one differs (or a version is inside the cooldown, or a package on the malware list is in use), and 2 means the run could not be completed. When any package cannot be measured, no snapshot is written or compared: a snapshot made from part of the answer would show packages vanishing that have not. The same goes for a malware list that cannot be fetched, which would otherwise read as every package being clean, for owners of listed packages that cannot be read, and for a search that cannot be asked.
 
 The console output is a tally of each answer and a list of the packages that need attention:
 
@@ -281,12 +286,13 @@ Each version is compared with the version of the same package that came before i
 
 | Rule | Finding | |
 | --- | --- | --- |
-| PC101 | A nuget.org owner was added | Hold |
+| PC101 | A nuget.org owner was added. The finding says whether that account already owns other packages with an existing owner | Hold |
 | PC102 | Every owner was replaced | Hold |
 | PC103 | The author signature was dropped | Hold |
 | PC104 | The author signing certificate changed | Hold |
 | PC105 | An owner was removed | Note |
 | PC106 | The id starts with `Microsoft.` but the package is neither owned nor signed by Microsoft | Hold |
+| PC117 | The id starts with the id of another package, whose name nuget.org has reserved for its owners, and none of those owners owns this package | Hold |
 | PC107 | The id mixes Latin letters with Cyrillic, Greek or Armenian ones, which lets it pass for another package's id | Block |
 | PC108 | The version is on the malware list, or the package is on it and gone from nuget.org. The package is not downloaded or read | Block |
 | PC109 | Other versions of the package are on the malware list, and this one is not | Hold |
@@ -317,6 +323,10 @@ Each version is compared with the version of the same package that came before i
 | PC003 | The package could not be read | Unknown |
 
 Owners are read from the nuget.org repository signature inside each package, which records who owned the package when that version was published. That is what makes "an owner was added" answerable for a past release.
+
+PC101 says of each added owner whether that account already owns other packages together with someone who owned this one before: `owner added since 2.5.2: dotnetframework (also owns other packages with an existing owner)`, or `(owns no other package with an existing owner)`. An account that already publishes with the others is how a project most often takes on a maintainer, or moves under an organization account. The note describes the change and clears nothing: the release is held either way. It is what nuget.org's search says today, and the search does not say when two accounts came to own a package together, so an account that took a publisher over and added itself to everything that publisher owns reads the same as a colleague of ten years. Nothing is added to the finding when the account has more packages than the search lists (4,000) and none of those listed is shared, or with `--no-owner-search`.
+
+PC106 and PC117 are about the name, and not about what a release changed. `Selenium.WebDriver.ChromeDriver` says by its id that it belongs with `Selenium.WebDriver`. nuget.org has reserved that name for the owners of `Selenium.WebDriver`, and none of them owns `Selenium.WebDriver.ChromeDriver`. That is PC117: a reason to find out who does publish it, and not a verdict on them. Whose name it is comes from nuget.org and is not guessed from ids that look alike: the package compared with is the nearest one the id starts with whose name nuget.org has reserved for its owners. Nothing is said when the two packages share an owner, either in the version in use as it was published or today, when nuget.org has reserved this package's own id for its owners, or when the search does not list the package. PC117 is accepted like any other Hold, and goes when the owners or the reservation change.
 
 What code can do is found by following calls from the public surface of each assembly, so code that is compiled in but never reached (an embedded polyfill, for example) does not count. Calls made only through reflection are not seen.
 
@@ -404,12 +414,16 @@ The last six releases of each of the 222 packages the [VerifyTests](https://gith
 
 Both blocks (PC190) were a package handed to a new maintainer who added build tasks in the same release.
 
+Of the 14 owners added, 11 already owned other packages with an existing owner and 3 did not. The 3 were two new maintainers of one project and another project's own organization account. The 11 include one of the two blocks, and the release of Moq that followed the incident below. The note on PC101 tells ordinary changes apart from each other, and does not tell an ordinary change from an incident.
+
+PC117 holds one of the packages in use, `Selenium.WebDriver.ChromeDriver`, which one person owns and nobody who owns `Selenium.WebDriver` does. Going by ids alone would hold nine more for nothing: `Spectre`, `Roslynator` and `FSharp` are packages as well, each owned by an account that owns none of the `Spectre.Console` packages, `Roslynator.Analyzers` or `FSharp.Core`, and nuget.org has reserved none of those three names for them.
+
 How often that comes up depends on how often the packages release: at six releases a year each, 240 packages give about one held release a week. Each is one change to the snapshot when it arrives, and one more when the next release passes again.
 
 
 ### The one incident that can still be downloaded
 
-Moq 4.20.0 (August 2023), which added SponsorLink, a closed-source analyzer that ran in every consumer's build. Judged only on what was in the package on the day: an owner added, the source repository changed, analyzers added. `Block`.
+Moq 4.20.0 (August 2023), which added SponsorLink, a closed-source analyzer that ran in every consumer's build. Judged only on what was in the package on the day: an owner added, the source repository changed, analyzers added. `Block`. The owner added already owned other packages with the existing one, and PC101 says so. That is why the note clears nothing.
 
 
 ### Known malware
@@ -441,6 +455,9 @@ Run over one package that is not on the list, and whose owner also owns a packag
  * Setting a malware report aside, or turning the list off, has the package it names downloaded and read on the machine that runs PackageCheck. Reading a package runs nothing in it and keeps no copy of it: the download goes to a temporary file that is deleted once it has been read, and not into NuGet's own cache.
  * A shared owner is found only while the listed package is still on nuget.org. Most listed packages are deleted, and nuget.org then no longer says who owned them, so an account whose malware has all been deleted looks like any other. What PackageCheck saw before the deletion is not used: the answer has to be the same on a machine that never saw it.
  * nuget.org has no API that says who owns a package now, so the owners of a listed package are read from its page there. If that page changes so that the owners are no longer found, the run stops and says so, and does not pass every package as sharing none. `--no-malware-owners` gets past it.
+ * Who owns what today (PC117, and the note on PC101) comes from nuget.org's search. It leaves out a package whose versions are all unlisted, so PC117 says nothing of one, and it lists at most 4,000 of an account's packages. If the search cannot be asked, the run stops and says so. `--no-owner-search` gets past it.
+ * The note on PC101 is about today, and not about the day the owner was added: nuget.org does not say when an account came to own a package.
+ * PC117 needs a package to carry the name. An id that starts with a name nuget.org has reserved, where no package has exactly that name, is not compared with anything.
  * Dependencies are looked up in the malware list by id, one level down. With `--transitive` every package a restored project pulled in is looked up at the version it resolved to.
  * No check that the files in the package come from the commit it names. Source linked means the package is consistent with its own claims, and that GitHub has the commit.
  * Source repositories are asked about on GitHub only. A repository on another host is taken at its word.
@@ -457,7 +474,7 @@ using var feed = new NuGetFeed(cacheDirectory: FactsCache.DefaultDirectory);
 using var gitHub = new GitHubSourceHost(Environment.GetEnvironmentVariable("GITHUB_TOKEN"), FactsCache.DefaultDirectory);
 using var malware = new OpenSsfMalwareList(FactsCache.DefaultDirectory);
 var owners = new MalwareOwners(malware, feed, FactsCache.DefaultDirectory);
-var checker = new PackageChecker(feed, FactsCache.Default, host: gitHub, malware: malware, malwareOwners: owners);
+var checker = new PackageChecker(feed, FactsCache.Default, host: gitHub, malware: malware, malwareOwners: owners, ownerSearch: feed);
 
 var measure = await checker.Check("Serilog.Sinks.File", "8.0.0");
 
@@ -472,13 +489,14 @@ foreach (var finding in measure.Release.Findings)
 
 Facts read from a package version never change, so they are kept in `.packagecheck` in the user profile. Answers that drift (stewardship, exposure, whether a version is still listed or has been reported as malicious) are worked out on every run.
 
-Three kinds of download are kept there as well, by [Replicant](https://github.com/SimonCropp/Replicant), each in a folder of its own under `http-1`:
+Four kinds of download are kept there as well, by [Replicant](https://github.com/SimonCropp/Replicant), each in a folder of its own under `http-1`:
 
 | Kept | Asked for again |
 | --- | --- |
 | The malware list | Every run asks whether it has changed. The 3 MB is fetched again only when it has |
 | What GitHub says about a repository | Used for an hour, after which GitHub is asked whether it still holds |
 | The nuspec of a version not restored on the machine | Used for 30 days: a published version does not change |
+| What nuget.org's search says about who owns what | Used for an hour |
 
 GitHub's answer depends on the token it was asked with, so an answer is kept for each token, told apart by a hash and never by the token. A CI job gets a new token every run, so there the kept GitHub answers save nothing.
 

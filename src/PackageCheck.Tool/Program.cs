@@ -40,7 +40,7 @@ using var malware = options.NoMalwareList
 
 try
 {
-    var runner = new Runner(feed, options.NoCache ? null : FactsCache.Default, Console.Out, host: gitHub, malware: malware);
+    var runner = new Runner(feed, options.NoCache ? null : FactsCache.Default, Console.Out, host: gitHub, malware: malware, ownerSearch: feed);
     return await runner.Run(options, source.Token);
 }
 catch (OperationCanceledException)

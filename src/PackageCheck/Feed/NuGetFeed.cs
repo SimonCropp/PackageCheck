@@ -6,6 +6,7 @@ namespace PackageCheck;
 /// </summary>
 public sealed class NuGetFeed :
     IPackageFeed,
+    IOwnerSearch,
     IDisposable
 {
     const string symbolsUrl = "https://globalcdn.nuget.org/symbol-packages/";
@@ -21,13 +22,16 @@ public sealed class NuGetFeed :
     };
 
     readonly CachedHttp http;
+    readonly CachedHttp search;
     readonly string globalPackages;
     readonly ConcurrentDictionary<string, Lazy<Task<IReadOnlyList<VersionInfo>>>> versions = new(StringComparer.OrdinalIgnoreCase);
+    readonly ConcurrentDictionary<string, Lazy<Task<SearchResults>>> searches = new(StringComparer.OrdinalIgnoreCase);
 
     /// <param name="source">The feed's service index.</param>
     /// <param name="cacheDirectory">
-    /// Where to keep the nuspec of a version that is not restored on this machine. A version's nuspec
-    /// does not change, so it is asked for once. Package files are kept nowhere.
+    /// Where to keep the nuspec of a version that is not restored on this machine, and what the search
+    /// says about who owns what. A version's nuspec does not change, so it is asked for once. What the
+    /// search says is used for an hour. Package files are kept nowhere.
     /// </param>
     public NuGetFeed(string source = "https://api.nuget.org/v3/index.json", string? cacheDirectory = null)
     {
@@ -35,6 +39,9 @@ public sealed class NuGetFeed :
         globalPackages = SettingsUtility.GetGlobalPackagesFolder(Settings.LoadDefaultSettings(null));
         // The feed says a nuspec is good for two minutes, but a published version is never changed
         http = new(new SocketsHttpHandler(), cacheDirectory, "nuspec", 5000, TimeSpan.FromDays(30));
+        // The search does not say how long its answers are good for. The same hour that what GitHub
+        // says about a repository is used for.
+        search = new(new SocketsHttpHandler(), cacheDirectory, "search", 2000, TimeSpan.FromHours(1));
     }
 
     public Task<IReadOnlyList<VersionInfo>> GetVersions(string id, Cancel cancel = default) =>
@@ -283,6 +290,44 @@ public sealed class NuGetFeed :
         return GalleryPage.Owners(await shown.Content.ReadAsStringAsync(cancel));
     }
 
+    public async Task<PackageListing?> FindListing(string id, Cancel cancel = default)
+    {
+        var results = await Search($"packageid:{id}", 0, 1, cancel);
+        return results.Packages.FirstOrDefault(_ => string.Equals(_.Id, id, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public Task<bool?> OwnsWith(string owner, IReadOnlyList<string> others, string except, Cancel cancel = default) =>
+        SearchResults.OwnsWith((skip, take) => Search($"owner:{owner}", skip, take, cancel), others, except);
+
+    // Asked once in a run, however many packages want the same answer. A failure is kept as well:
+    // asking again for every package would only fail as many times.
+    Task<SearchResults> Search(string query, int skip, int take, Cancel cancel) =>
+        searches.GetOrAdd($"{query}|{skip}|{take}", _ => new(() => LoadSearch(query, skip, take, cancel))).Value;
+
+    async Task<SearchResults> LoadSearch(string query, int skip, int take, Cancel cancel)
+    {
+        var index = await Resource<ServiceIndexResourceV3>(cancel);
+        var service = index.GetServiceEntryUri(ServiceTypes.SearchQueryService) ??
+                      throw new InvalidOperationException($"The feed {repository.PackageSource.Source} has no search. Pass --no-owner-search.");
+        var url = $"{service.AbsoluteUri.TrimEnd('/')}?q={Uri.EscapeDataString(query)}&skip={skip}&take={take}&prerelease=true&semVerLevel=2.0.0";
+        try
+        {
+            using var response = await search.Cached.GetAsync(url, cancel);
+            response.EnsureSuccessStatusCode();
+            await using var stream = await response.Content.ReadAsStreamAsync(cancel);
+            using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancel);
+            return SearchResults.Read(document.RootElement);
+        }
+        catch (Exception exception) when (
+            exception is HttpRequestException or IOException or JsonException or InvalidDataException ||
+            (exception is OperationCanceledException && !cancel.IsCancellationRequested))
+        {
+            // Carrying on without the answer would change what is said about a package for no reason
+            // the package gave
+            throw new HttpRequestException($"nuget.org's search could not be asked who owns what ({exception.Message}). Run again later, or pass --no-owner-search.", exception);
+        }
+    }
+
     // Downloads are read once and thrown away: what is kept is the facts read from them
     static FileStream TempStream() =>
         new(
@@ -298,5 +343,6 @@ public sealed class NuGetFeed :
         cache.Dispose();
         packages.Dispose();
         http.Dispose();
+        search.Dispose();
     }
 }

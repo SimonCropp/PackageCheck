@@ -1,0 +1,10 @@
+﻿{
+  aFewAndNoneShared: no, having asked 1 times,
+  aFewAndOneShared: yes, having asked 1 times,
+  onlyThePackageItself: no, having asked 1 times,
+  manyAndNoneShared: no, having asked 4 times,
+  manyAndOneSharedFarDown: yes, having asked 4 times,
+  moreThanAreListedAndNoneShared: no telling, having asked 5 times,
+  moreThanAreListedAndOneShared: yes, having asked 5 times,
+  cutShort: no telling, having asked 1 times
+}

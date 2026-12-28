@@ -50,10 +50,11 @@ public class RunnerTests
         Options options,
         ISourceHost? host = null,
         IMalwareList? malware = null,
-        FactsCache? cache = null)
+        FactsCache? cache = null,
+        IOwnerSearch? ownerSearch = null)
     {
         var output = new StringWriter();
-        var runner = new Runner(feed, cache, output, new FixedTime(now), host, malware);
+        var runner = new Runner(feed, cache, output, new FixedTime(now), host, malware, ownerSearch);
         var exit = await runner.Run(options with { Paths = [directory.Path] });
         return new(exit, output.ToString().Replace(directory.Path, "{root}").Replace('\\', '/'));
     }
@@ -281,6 +282,36 @@ public class RunnerTests
             .AppendContentAsFile(snapshot, "md", "Alpha");
     }
 
+    [Test]
+    public async Task AnIdThatStartsWithSomeoneElsesPackageIsHeld()
+    {
+        using var directory = new TempDirectory();
+        using var kept = new TempDirectory();
+        AddRepository(directory, "Alpha", """<PackageVersion Include="Acme.Widget" Version="1.1.0" />""");
+        // nuget.org writes the owners into a package as it is published. The packages made here are not
+        // signed, so the owners are added to what was read from them.
+        var cache = new FactsCache(kept.Path);
+        foreach (var version in new[] { "1.0.0", "1.1.0" })
+        {
+            var facts = await PackageFactory.Inspect(Package("Acme.Widget", version, quietSource));
+            await cache.Write(facts with { Owners = ["newcomer"] });
+        }
+
+        var search = new FakeOwnerSearch()
+            .Reserve("Acme", "acme")
+            .List("Acme.Widget", "newcomer");
+
+        var asked = await Run(directory, Feed(), new(), cache: cache, ownerSearch: search);
+        var notAsked = await Run(directory, Feed(), new() { NoOwnerSearch = true }, cache: cache, ownerSearch: search);
+
+        await Verify(
+            new
+            {
+                asked,
+                notAsked
+            });
+    }
+
     // A report against another version of a package in use is something to look at once. It is the
     // version in use being listed that no snapshot makes acceptable.
     [Test]
@@ -437,6 +468,8 @@ public class RunnerTests
             "--no-cache",
             "--no-github",
             "--no-malware-list",
+            "--no-malware-owners",
+            "--no-owner-search",
             "--ignore-malware-report",
             "MAL-2024-11505",
             "--ignore-malware-report",
