@@ -10,7 +10,7 @@ Versions are left out, so this file changes only when the measure of a package d
 ## Acme.Widget
 
 - Release: Hold
-  - PC116: owner mallory also owns a package listed as malicious: Acme.Trap
+  - PC116: owner mallory also owns a package listed as malicious: Acme.Trap (MAL-2026-20)
 - Integrity: Declared
   - PC203: no symbols are published
 - Stewardship: Active

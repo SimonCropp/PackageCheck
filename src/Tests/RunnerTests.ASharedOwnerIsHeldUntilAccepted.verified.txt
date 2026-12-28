@@ -13,7 +13,7 @@ Exposure     None 1
 
 Needs attention:
   Acme.Widget 1.1.0: Hold, Declared, Active, None
-    PC116: owner mallory also owns a package listed as malicious: Acme.Trap
+    PC116: owner mallory also owns a package listed as malicious: Acme.Trap (MAL-2026-20)
 
 Alpha: no snapshot yet. Run again with --accept to keep {root}/Alpha/packagecheck.received.md
     1 package measured
@@ -33,7 +33,7 @@ Exposure     None 1
 
 Needs attention:
   Acme.Widget 1.1.0: Hold, Declared, Active, None
-    PC116: owner mallory also owns a package listed as malicious: Acme.Trap
+    PC116: owner mallory also owns a package listed as malicious: Acme.Trap (MAL-2026-20)
 
 Alpha: first snapshot written to {root}/Alpha/packagecheck.verified.md
     1 package measured
@@ -53,7 +53,7 @@ Exposure     None 1
 
 Needs attention:
   Acme.Widget 1.1.0: Hold, Declared, Active, None
-    PC116: owner mallory also owns a package listed as malicious: Acme.Trap
+    PC116: owner mallory also owns a package listed as malicious: Acme.Trap (MAL-2026-20)
 
 Alpha: matches the snapshot
 
@@ -72,7 +72,7 @@ Exposure     None 1
 Alpha: differs from the snapshot. Run again with --accept to keep {root}/Alpha/packagecheck.received.md
     Acme.Widget:
       - Release: Hold
-      -   PC116: owner mallory also owns a package listed as malicious: Acme.Trap
+      -   PC116: owner mallory also owns a package listed as malicious: Acme.Trap (MAL-2026-20)
       + Release: Pass
 
   }

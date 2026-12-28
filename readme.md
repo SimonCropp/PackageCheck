@@ -324,7 +324,7 @@ PC108, PC109, PC110, PC114, PC115 and PC116 are not about what a release changed
 
 PC108 and PC110 mean that using the package is using malware, and they are the one thing a snapshot does not make acceptable: the run fails every time, accepted or not. PC109 and PC114 say only that malware is near, and are looked at once and accepted like any other Hold. PC115 is the record of a report someone chose to set aside. It stays in the snapshot for as long as the report stands, so the snapshot changes on the day the report is withdrawn.
 
-PC116 says that an account able to publish the package has also published something reported as malicious. That is a reason to look, and not a verdict: the account may belong to whoever wrote the malware, or to an ordinary developer who had one package taken over, or the report may be wrong. It is accepted like any other Hold, and goes when the listed package is deleted or its report is withdrawn or set aside. The owners compared are the ones nuget.org recorded in the version in use when it was published, and the ones the listed package has now.
+PC116 says that an account able to publish the package has also published something reported as malicious. That is a reason to look, and not a verdict: the account may belong to whoever wrote the malware, or to an ordinary developer who had one package taken over, or the report may be wrong. The finding names each listed package with the ids of its reports, which is where to start reading. It is accepted like any other Hold, and goes when the listed package is deleted or its report is withdrawn or set aside. The owners compared are the ones nuget.org recorded in the version in use when it was published, and the ones the listed package has now.
 
 
 ### Integrity
@@ -429,6 +429,8 @@ Almost all known NuGet malware, then, is a package that was new, not a bad relea
  * The 17 listed packages still on nuget.org are owned by nine accounts, and a package in use that one of those accounts owns is held (PC116).
 
 Run over a repository that names three of the listed packages (one deleted from nuget.org, two still there with every version unlisted), all three come back `Block` and `Critical`, nothing of them is downloaded, and the run fails whether or not the snapshot has been accepted. None of the 241 package versions the VerifyTests repositories use, nor anything those depend on, is on the list.
+
+Run over one package that is not on the list, and whose owner also owns a package with one listed version, the package comes back `Hold` for PC116 and for nothing else. No copy of it is kept.
 
 
 ## Limits
