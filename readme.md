@@ -192,7 +192,7 @@ packagecheck C:\Code\VerifyTests --snapshot C:\Code\Measures\verifytests.verifie
 
 A measure changes for two reasons, and each needs its own trigger.
 
-**A version was bumped.** Run PackageCheck in the pull request build. A bump that changes a measure then fails the build, which also stops any workflow that merges Dependabot pull requests once the build is green.
+**A version was bumped.** Run PackageCheck in the pull request build. A bump that brings a new finding, or changes a fact about a package, then fails the build, which also stops any workflow that merges Dependabot pull requests once the build is green. A bump that only makes a finding go away passes.
 
 ```yaml
       - name: Check packages

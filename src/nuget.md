@@ -14,4 +14,4 @@ dotnet tool install --global PackageCheck.Tool
 packagecheck
 ```
 
-The result is compared with `packagecheck.verified.md` in the repository. Version numbers are left out of that file, so a version bump that leaves the measure of a package alone passes untouched, and one that changes it fails the build with the difference.
+The result is compared with `packagecheck.verified.md` in the repository. Version numbers are left out of that file, so a version bump that leaves the measure of a package alone passes untouched, and one that changes it fails the build with the difference. The one change that does not fail it is a finding that has gone away.
