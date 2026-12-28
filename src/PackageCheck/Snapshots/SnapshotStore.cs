@@ -4,12 +4,18 @@ public enum SnapshotOutcome
 {
     Matches,
     Differs,
-    Accepted
+    Accepted,
+
+    /// <summary>
+    /// The content differs from the verified file only by findings that have gone away, and answers that
+    /// are better for it. There is nothing new to look at, and the verified file says more than is so.
+    /// </summary>
+    Eased
 }
 
 /// <param name="Path">The verified file.</param>
 /// <param name="Outcome">Whether the content matched, differed, or was written as the verified file.</param>
-/// <param name="ReceivedPath">Where the new text was written. Null unless the outcome is Differs.</param>
+/// <param name="ReceivedPath">Where the new text was written. Null unless the outcome is Differs or Eased.</param>
 /// <param name="Changes">What differs from the verified file, package by package, ready to print.</param>
 /// <param name="IsFirst">There was no verified file to compare with.</param>
 public record SnapshotResult(string Path, SnapshotOutcome Outcome, string? ReceivedPath, IReadOnlyList<string> Changes, bool IsFirst = false);
@@ -51,7 +57,10 @@ public static class SnapshotStore
         }
 
         await File.WriteAllTextAsync(receivedPath, content, encoding, cancel);
-        return new(verifiedPath, SnapshotOutcome.Differs, receivedPath, changes, verified == null);
+        var outcome = verified != null && SnapshotDiff.Eased(verified, content)
+            ? SnapshotOutcome.Eased
+            : SnapshotOutcome.Differs;
+        return new(verifiedPath, outcome, receivedPath, changes, verified == null);
     }
 
     public static string ReceivedPathFor(string verifiedPath)

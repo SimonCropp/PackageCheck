@@ -137,7 +137,7 @@ class Runner(
                         .ToList(),
                     StringComparer.OrdinalIgnoreCase);
             var result = await SnapshotStore.Compare(options.Snapshot, SnapshotRenderer.Render(all, usedBy), options.Accept, cancel);
-            differs = Report(Path.GetFileName(result.Path), result);
+            differs = Report(Path.GetFileName(result.Path), result, options.Strict);
         }
         else
         {
@@ -156,7 +156,7 @@ class Runner(
 
                 var content = SnapshotRenderer.Render(repository.Packages.Select(_ => measures[Key(_)]));
                 var result = await SnapshotStore.Compare(Path.Combine(repository.Directory, SnapshotStore.DefaultFileName), content, options.Accept, cancel);
-                differs |= Report(repository.Name, result);
+                differs |= Report(repository.Name, result, options.Strict);
             }
         }
 
@@ -242,8 +242,11 @@ class Runner(
                 .Select(_ => $"{_} {counts[_]}"));
     }
 
-    bool Report(string name, SnapshotResult result)
+    // A finding that has gone away leaves nothing to look at, so it is said and does not fail the run.
+    // The snapshot goes on naming it until someone accepts, which strict is for those who mind.
+    bool Report(string name, SnapshotResult result, bool strict)
     {
+        var eased = result.Outcome == SnapshotOutcome.Eased && !strict;
         switch (result.Outcome)
         {
             case SnapshotOutcome.Matches:
@@ -253,7 +256,12 @@ class Runner(
                 output.WriteLine($"{name}: {(result.IsFirst ? "first snapshot written to" : "snapshot updated at")} {result.Path}");
                 break;
             default:
-                output.WriteLine($"{name}: {(result.IsFirst ? "no snapshot yet" : "differs from the snapshot")}. Run again with --accept to keep {result.ReceivedPath}");
+                var found = result.IsFirst
+                    ? "no snapshot yet"
+                    : eased
+                        ? "nothing new, and the snapshot has findings that have gone away"
+                        : "differs from the snapshot";
+                output.WriteLine($"{name}: {found}. Run again with --accept to keep {result.ReceivedPath}");
                 break;
         }
 
@@ -262,7 +270,8 @@ class Runner(
             output.WriteLine($"    {change}");
         }
 
-        return result.Outcome == SnapshotOutcome.Differs;
+        return result.Outcome == SnapshotOutcome.Differs ||
+               (result.Outcome == SnapshotOutcome.Eased && strict);
     }
 
     bool ReportCooldown(List<PackageMeasure> measures, int days)

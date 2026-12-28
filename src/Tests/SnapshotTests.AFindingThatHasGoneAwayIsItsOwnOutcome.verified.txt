@@ -1,0 +1,6 @@
+﻿[
+  Acme.Gadget:,
+    - Release: Hold,
+    -   PC101: owner added since 3.0.0: newcomer,
+    + Release: Pass
+]

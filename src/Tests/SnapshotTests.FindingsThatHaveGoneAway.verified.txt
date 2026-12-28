@@ -1,0 +1,22 @@
+﻿{
+  gone: {
+    aHoldThatNowPasses: true,
+    oneFindingOfTwo: true,
+    anAdvisoryFixed: true,
+    symbolsNowPublished: true,
+    aRepositoryThatIsBack: true,
+    inTwoPackagesAtOnce: true
+  },
+  notThat: {
+    nothingDiffers: false,
+    aFindingThatIsNew: false,
+    oneFindingInPlaceOfAnother: false,
+    aFindingReworded: false,
+    aFactThatChangedAsWell: false,
+    anAnswerThatIsNoBetter: false,
+    anAnswerThatWasUnknown: false,
+    anotherPackageThatReallyChanged: false,
+    aPackageNoLongerUsed: false,
+    aPackageNewlyUsed: false
+  }
+}

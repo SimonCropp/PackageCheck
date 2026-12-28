@@ -13,6 +13,8 @@ record Options
                              Defaults to the current directory.
 
         --accept             Write the result as the verified snapshot.
+        --strict             Fail on every difference from the snapshot. Without it, a run whose
+                             only difference is a finding that has gone away says so and passes.
         --snapshot <file>    Keep one snapshot for all the repositories in <file>, and none
                              in the repositories themselves. The name must contain '.verified.'.
         --transitive         Include packages that restored projects pulled in as dependencies
@@ -34,12 +36,13 @@ record Options
         --no-owner-search    Do not ask nuget.org's search who owns what. A package is then not held
                              for an id that starts with someone else's package, and an added owner
                              is named without saying what else that account owns.
-        --no-cache          Read every package again, ignoring what was kept from earlier runs.
+        --no-cache           Read every package again, ignoring what was kept from earlier runs.
         --verbose            List every package, not only those that need attention.
         --help               Show this text.
 
-        Exit code: 0 when every snapshot matches, 1 when one differs, a version is inside the
-        cooldown, or a package listed as malicious is in use, 2 when the run could not be completed.
+        Exit code: 0 when every snapshot matches, or differs only by findings that have gone away,
+        1 when one differs in any other way, a version is inside the cooldown, or a package listed
+        as malicious is in use, 2 when the run could not be completed.
 
         GitHub is asked with the token in GITHUB_TOKEN or GH_TOKEN, or failing those the one the
         GitHub CLI is signed in with. Without a token GitHub allows 60 requests an hour.
@@ -60,6 +63,8 @@ record Options
     public IReadOnlyList<string> Paths { get; init; } = [];
 
     public bool Accept { get; init; }
+
+    public bool Strict { get; init; }
 
     public string? Snapshot { get; init; }
 
@@ -107,6 +112,9 @@ record Options
             {
                 case "--accept":
                     options = options with { Accept = true };
+                    break;
+                case "--strict":
+                    options = options with { Strict = true };
                     break;
                 case "--transitive":
                     options = options with { Transitive = true };

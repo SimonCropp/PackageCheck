@@ -35,6 +35,8 @@ packagecheck C:\Code\VerifyTests C:\Code\Other\OneRepo
 packagecheck [directories] [options]
 
 --accept             Write the result as the verified snapshot.
+--strict             Fail on every difference from the snapshot. Without it, a run whose
+                     only difference is a finding that has gone away says so and passes.
 --snapshot <file>    Keep one snapshot for all the repositories in <file>, and none
                      in the repositories themselves. The name must contain '.verified.'.
 --transitive         Include packages that restored projects pulled in as dependencies
@@ -68,7 +70,7 @@ nuget.org is then asked who owns each listed package it still has, and a package
 
 nuget.org's search is asked two more things. For an id with dots in it: who owns each package the id starts with (`Acme.Widget`, for `Acme.Widget.Extras`), and whether nuget.org has reserved that name for them (PC117). For an owner added since the version before: what else that account owns (the note on PC101). Those ids and account names go to nuget.org, which the packages come from anyway. With nothing kept that was 112 requests for the packages the VerifyTests repositories use, and each answer is used for an hour.
 
-Exit code 0 means every snapshot matches, 1 means one differs (or a version is inside the cooldown, or a package on the malware list is in use), and 2 means the run could not be completed. When any package cannot be measured, no snapshot is written or compared: a snapshot made from part of the answer would show packages vanishing that have not. The same goes for a malware list that cannot be fetched, which would otherwise read as every package being clean, for owners of listed packages that cannot be read, and for a search that cannot be asked.
+Exit code 0 means every snapshot matches, or differs only by findings that have gone away. 1 means one differs in any other way (or a version is inside the cooldown, or a package on the malware list is in use), and 2 means the run could not be completed. When any package cannot be measured, no snapshot is written or compared: a snapshot made from part of the answer would show packages vanishing that have not. The same goes for a malware list that cannot be fetched, which would otherwise read as every package being clean, for owners of listed packages that cannot be read, and for a search that cannot be asked.
 
 The console output is a tally of each answer and a list of the packages that need attention, most of which are left out here:
 
@@ -96,6 +98,7 @@ Each repository gets a `packagecheck.verified.md` at its root, which is committe
 
  * When the measures match the file, the run passes.
  * When they differ, the new text is written to `packagecheck.received.md` beside it, the differences are printed package by package, and the run fails.
+ * When the only difference is findings that have gone away, the same is written and printed, and the run passes.
  * `packagecheck --accept` writes the new text as the verified file.
 
 `*.received.*` belongs in `.gitignore`.
@@ -142,6 +145,20 @@ Alpha: differs from the snapshot. Run again with --accept to keep C:\Code\Alpha\
       +   PC121: can now use the network, new in a minor or patch release (since 3.0.0)
       + Run-time code can: use the network
 ```
+
+**A finding that has gone away does not fail the run.** A held release is followed, sooner or later, by a release that changes nothing, and that one has nothing in it for anyone to look at:
+
+```
+Alpha: nothing new, and the snapshot has findings that have gone away. Run again with --accept to keep C:\Code\Alpha\packagecheck.received.md
+    Acme.Gadget:
+      - Release: Hold
+      -   PC121: can now use the network, new in a minor or patch release (since 3.0.0)
+      + Release: Pass
+```
+
+It counts as that only when nothing is new but an answer that is better for it. A finding that is new or reworded, a changed fact such as the owners or the dependencies, and a package that has come or gone all fail the run as before.
+
+The verified file is left as it was, so it goes on naming the finding until the next `--accept`. Until then the same finding can come back without failing the run: it was accepted once, and the snapshot still has it. Switching a check off (`--no-github`, `--no-malware-owners` and the like) makes its findings go away in the same way, and passes in the same way. `--strict` fails the run on every difference, for a snapshot that has to say what is so and no more.
 
 A section of the snapshot looks like this:
 
@@ -422,7 +439,7 @@ Of the 14 owners added, 11 already owned other packages with an existing owner a
 
 PC117 holds one of the packages in use, `Selenium.WebDriver.ChromeDriver`, which one person owns and nobody who owns `Selenium.WebDriver` does. Going by ids alone would hold nine more for nothing: `Spectre`, `Roslynator` and `FSharp` are packages as well, each owned by an account that owns none of the `Spectre.Console` packages, `Roslynator.Analyzers` or `FSharp.Core`, and nuget.org has reserved none of those three names for them.
 
-How often that comes up depends on how often the packages release: at six releases a year each, 240 packages give about one held release a week. Each is one change to the snapshot when it arrives, and one more when the next release passes again.
+How often that comes up depends on how often the packages release: at six releases a year each, 240 packages give about one held release a week. Each fails one run when it arrives. The release after it, which passes again, does not: a finding that has gone away is printed and the run passes.
 
 
 ### The one incident that can still be downloaded
@@ -501,7 +518,7 @@ foreach (var finding in measure.Release.Findings)
 <sup><a href='/src/Tests/Snippets.cs#L12-L36' title='Snippet source file'>snippet source</a> | <a href='#snippet-CheckAPackage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`SnapshotRenderer.Render` turns measures into the snapshot text, and `SnapshotStore.Compare` does the verified and received file handling. `MalwareExemptions` wraps a malware list to set named reports aside, and `measure.MalwareFindings()` gives the findings that no snapshot makes acceptable. With `feed` and `malware` as above, and `repository` the directory the snapshot is kept in:
+`SnapshotRenderer.Render` turns measures into the snapshot text, and `SnapshotStore.Compare` does the verified and received file handling, telling a difference that is only findings gone away (`Eased`) from any other (`Differs`). `MalwareExemptions` wraps a malware list to set named reports aside, and `measure.MalwareFindings()` gives the findings that no snapshot makes acceptable. With `feed` and `malware` as above, and `repository` the directory the snapshot is kept in:
 
 <!-- snippet: KeepASnapshot -->
 <a id='snippet-KeepASnapshot'></a>

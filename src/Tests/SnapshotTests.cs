@@ -130,6 +130,112 @@ public class SnapshotTests
         return Verify(SnapshotDiff.Describe(SnapshotRenderer.Render(before), SnapshotRenderer.Render(after)));
     }
 
+    static bool Eased(PackageMeasure[] before, PackageMeasure[] after) =>
+        SnapshotDiff.Eased(SnapshotRenderer.Render(before), SnapshotRenderer.Render(after));
+
+    static bool Eased(PackageMeasure before, PackageMeasure after) =>
+        Eased([Measure("Acme.Widget", "1.2.0"), before], [Measure("Acme.Widget", "1.2.0"), after]);
+
+    // A finding that has gone away leaves nothing to look at, and is the one difference a run does
+    // not fail for. Anything that is new, or that says something else than before, is not that.
+    [Test]
+    public Task FindingsThatHaveGoneAway()
+    {
+        var ownerAdded = new Finding("PC101", "owner added since 3.0.0: newcomer");
+        var buildCode = new Finding("PC111", "build-time code added since 3.0.0: analyzers");
+        var passing = Measure("Acme.Gadget", "3.0.2");
+        var held = Measure("Acme.Gadget", "3.0.1", ReleaseVerdict.Hold, ownerAdded, buildCode);
+        var heldForOne = Measure("Acme.Gadget", "3.0.1", ReleaseVerdict.Hold, ownerAdded);
+        var heldForAnother = Measure("Acme.Gadget", "3.0.1", ReleaseVerdict.Hold, buildCode);
+        var exposed = passing with
+        {
+            Exposure = new(
+                ExposureLevel.High,
+                [
+                    new("PC401", "High: https://github.com/advisories/GHSA-aaaa-bbbb-cccc"),
+                    new("PC402", "first later version without known advisories: 3.0.2")
+                ])
+        };
+        var noSymbols = passing with
+        {
+            Integrity = new(IntegrityLevel.Declared, [new("PC203", "no symbols are published")])
+        };
+        var sourceGone = passing with
+        {
+            Stewardship = new(StewardshipState.AtRisk, [new("PC306", "the source repository the latest version names is not public or no longer exists: https://github.com/acme/acme.gadget")])
+        };
+        var stable = passing with
+        {
+            Stewardship = new(StewardshipState.Stable, [])
+        };
+        var unread = new PackageMeasure(
+            "Acme.Gadget",
+            "3.0.1",
+            new(ReleaseVerdict.Unknown, null, [new("PC001", "the package is not on nuget.org")]),
+            new(IntegrityLevel.Unknown, [new("PC200", "the package could not be read")]),
+            new(StewardshipState.Unknown, [new("PC001", "the package is not on nuget.org")]),
+            new(ExposureLevel.Unknown, [new("PC001", "the package is not on nuget.org")]));
+        var read = unread with
+        {
+            Release = new(ReleaseVerdict.Pass, null, []),
+            Integrity = new(IntegrityLevel.SourceLinked, []),
+            Stewardship = new(StewardshipState.Active, []),
+            Exposure = new(ExposureLevel.None, [])
+        };
+        var widget = Measure("Acme.Widget", "1.2.0");
+
+        return Verify(
+            new
+            {
+                gone = new
+                {
+                    aHoldThatNowPasses = Eased(held, passing),
+                    oneFindingOfTwo = Eased(held, heldForOne),
+                    anAdvisoryFixed = Eased(exposed, passing),
+                    symbolsNowPublished = Eased(noSymbols, passing),
+                    aRepositoryThatIsBack = Eased(sourceGone, passing),
+                    inTwoPackagesAtOnce = Eased([held, Measure("Acme.Widget", "1.2.0", ReleaseVerdict.Hold, ownerAdded)], [passing, widget])
+                },
+                notThat = new
+                {
+                    nothingDiffers = Eased(held, held),
+                    aFindingThatIsNew = Eased(passing, held),
+                    oneFindingInPlaceOfAnother = Eased(heldForOne, heldForAnother),
+                    aFindingReworded = Eased(heldForOne, Measure("Acme.Gadget", "3.0.1", ReleaseVerdict.Hold, new Finding("PC101", "owner added since 3.0.0: newcomer, another"))),
+                    aFactThatChangedAsWell = Eased(held, passing with { Facts = passing.Facts! with { Dependencies = [] } }),
+                    anAnswerThatIsNoBetter = Eased(stable, passing),
+                    anAnswerThatWasUnknown = Eased(unread, read),
+                    anotherPackageThatReallyChanged = Eased([held, widget], [passing, Measure("Acme.Widget", "1.2.0", ReleaseVerdict.Hold, ownerAdded)]),
+                    aPackageNoLongerUsed = Eased([held, widget], [passing]),
+                    aPackageNewlyUsed = Eased([held], [passing, widget])
+                }
+            });
+    }
+
+    // Told apart from other differences, and otherwise handled like one: the new text is kept beside
+    // the verified file, which only accepting changes
+    [Test]
+    public async Task AFindingThatHasGoneAwayIsItsOwnOutcome()
+    {
+        using var directory = new TempDirectory();
+        var verified = Path.Combine(directory.Path, SnapshotStore.DefaultFileName);
+        var received = Path.Combine(directory.Path, "packagecheck.received.md");
+        var held = SnapshotRenderer.Render([Measure("Acme.Gadget", "3.0.1", ReleaseVerdict.Hold, new Finding("PC101", "owner added since 3.0.0: newcomer"))]);
+        var passing = SnapshotRenderer.Render([Measure("Acme.Gadget", "3.0.2")]);
+        await SnapshotStore.Compare(verified, held, true);
+
+        var eased = await SnapshotStore.Compare(verified, passing, false);
+        await Assert.That(eased.Outcome).IsEqualTo(SnapshotOutcome.Eased);
+        await Assert.That(await File.ReadAllTextAsync(received)).IsEqualTo(passing);
+        await Assert.That(await File.ReadAllTextAsync(verified)).IsEqualTo(held);
+
+        var accepted = await SnapshotStore.Compare(verified, passing, true);
+        await Assert.That(accepted.Outcome).IsEqualTo(SnapshotOutcome.Accepted);
+        await Assert.That(File.Exists(received)).IsFalse();
+
+        await Verify(eased.Changes);
+    }
+
     [Test]
     public async Task ReceivedPath()
     {

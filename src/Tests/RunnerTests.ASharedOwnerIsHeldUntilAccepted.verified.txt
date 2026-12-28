@@ -59,7 +59,7 @@ Alpha: matches the snapshot
 
   },
   ownersNotAsked: {
-    Exit: 1,
+    Exit: 0,
     Output:
 1 repository, 1 package version
 Looked up in a list of 2 malicious packages: none in use
@@ -69,7 +69,7 @@ Integrity    Declared 1
 Stewardship  Active 1
 Exposure     None 1
 
-Alpha: differs from the snapshot. Run again with --accept to keep {root}/Alpha/packagecheck.received.md
+Alpha: nothing new, and the snapshot has findings that have gone away. Run again with --accept to keep {root}/Alpha/packagecheck.received.md
     Acme.Widget:
       - Release: Hold
       -   PC116: owner mallory also owns a package listed as malicious: Acme.Trap (MAL-2026-20)

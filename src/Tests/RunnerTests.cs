@@ -130,6 +130,42 @@ public class RunnerTests
             });
     }
 
+    // The other half of a held release: the release after it, which changes nothing. That is said, and
+    // does not fail the run, since there is nothing in it for anyone to look at.
+    [Test]
+    public async Task AFindingThatHasGoneAwayDoesNotFailTheRun()
+    {
+        using var directory = new TempDirectory();
+        var feed = Feed().Add("Acme.Gadget", "3.0.2", now.AddDays(-1), Package("Acme.Gadget", "3.0.2", networkSource));
+        AddRepository(directory, "Alpha", """<PackageVersion Include="Acme.Gadget" Version="3.0.1" />""");
+        await Run(directory, feed, new() { Accept = true });
+
+        AddRepository(directory, "Alpha", """<PackageVersion Include="Acme.Gadget" Version="3.0.2" />""");
+        var gone = await Run(directory, feed, new());
+        var strict = await Run(directory, feed, new() { Strict = true });
+
+        // What that costs: the snapshot was not touched and still has the finding, so its return is
+        // nothing new either
+        AddRepository(directory, "Alpha", """<PackageVersion Include="Acme.Gadget" Version="3.0.1" />""");
+        var backAgain = await Run(directory, feed, new());
+
+        // Accepting drops the finding from the snapshot, and its return is then a difference again
+        AddRepository(directory, "Alpha", """<PackageVersion Include="Acme.Gadget" Version="3.0.2" />""");
+        var accepted = await Run(directory, feed, new() { Accept = true });
+        AddRepository(directory, "Alpha", """<PackageVersion Include="Acme.Gadget" Version="3.0.1" />""");
+        var backAfterAccepting = await Run(directory, feed, new());
+
+        await Verify(
+            new
+            {
+                gone,
+                strict,
+                backAgain,
+                accepted,
+                backAfterAccepting
+            });
+    }
+
     [Test]
     public async Task OneSnapshotForEveryRepository()
     {
@@ -456,6 +492,7 @@ public class RunnerTests
         [
             "one",
             "--accept",
+            "--strict",
             "--snapshot",
             "all.verified.md",
             "two",

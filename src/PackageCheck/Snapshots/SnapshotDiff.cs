@@ -47,6 +47,122 @@ static class SnapshotDiff
         return changes;
     }
 
+    // Each answer's values, with how much attention each calls for. Higher is worse. Unknown is left
+    // out: an answer that could not be worked out is neither better nor worse than one that could.
+    static readonly Dictionary<string, Dictionary<string, int>> ladders = new(StringComparer.Ordinal)
+    {
+        ["Release"] = Ladder<ReleaseVerdict>(_ => _.ToString(), _ => (int)_),
+        ["Integrity"] = Ladder<IntegrityLevel>(MeasureText.Describe, _ => -(int)_),
+        ["Stewardship"] = Ladder<StewardshipState>(MeasureText.Describe, StewardshipRules.Rank),
+        ["Exposure"] = Ladder<ExposureLevel>(_ => _.ToString(), _ => (int)_)
+    };
+
+    static Dictionary<string, int> Ladder<T>(Func<T, string> describe, Func<T, int> rank)
+        where T : struct, Enum =>
+        Enum
+            .GetValues<T>()
+            .Where(_ => describe(_) != "Unknown")
+            .ToDictionary(describe, rank, StringComparer.Ordinal);
+
+    /// <summary>
+    /// True when the received text differs from the verified text only by findings that have gone away.
+    /// Nothing may be new but an answer that is better for it: no finding, no finding reworded, no fact
+    /// about a package, and no package come or gone. A difference of that kind leaves nothing to look
+    /// at, which is why it is told apart from every other.
+    /// </summary>
+    public static bool Eased(string verified, string received)
+    {
+        var before = Sections(verified);
+        var after = Sections(received);
+        if (before.Count != after.Count ||
+            before.Keys.Any(_ => !after.ContainsKey(_)))
+        {
+            return false;
+        }
+
+        var eased = false;
+        foreach (var (heading, old) in before)
+        {
+            var current = after[heading];
+            var removed = old.Except(current).ToList();
+            var added = current.Except(old).ToList();
+            if (removed.Count == 0 && added.Count == 0)
+            {
+                continue;
+            }
+
+            if (!IsPackage(heading) || !Eased(removed, added))
+            {
+                return false;
+            }
+
+            eased = true;
+        }
+
+        return eased;
+    }
+
+    static bool Eased(List<string> removed, List<string> added)
+    {
+        // Whatever is new has to be an answer that got better
+        foreach (var line in added)
+        {
+            if (Answer(line) is not { } now ||
+                removed.Select(Answer).FirstOrDefault(_ => _?.Label == now.Label) is not { } before ||
+                !Better(now, before))
+            {
+                return false;
+            }
+        }
+
+        // Whatever is gone has to be a finding, or the answer that one of those replaced
+        foreach (var line in removed)
+        {
+            if (IsFinding(line))
+            {
+                continue;
+            }
+
+            if (Answer(line) is not { } before ||
+                !added.Any(_ => Answer(_)?.Label == before.Label))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    static bool Better((string Label, string Value) now, (string Label, string Value) before)
+    {
+        var ladder = ladders[now.Label];
+        return ladder.TryGetValue(now.Value, out var rank) &&
+               ladder.TryGetValue(before.Value, out var rankBefore) &&
+               rank < rankBefore;
+    }
+
+    // A finding is nested under the answer it belongs to
+    static bool IsFinding(string line) =>
+        line.StartsWith("  - ", StringComparison.Ordinal);
+
+    // "- Release: Hold" is the answer Release with the value Hold. A fact such as "- License: MIT" is not one.
+    static (string Label, string Value)? Answer(string line)
+    {
+        if (!line.StartsWith("- ", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var separator = line.IndexOf(": ", StringComparison.Ordinal);
+        if (separator < 0)
+        {
+            return null;
+        }
+
+        var label = line[2..separator];
+        return ladders.ContainsKey(label) ? (label, line[(separator + 2)..]) : null;
+    }
+
     // "  - PC101: owner added" becomes "  +   PC101: owner added": the list marker goes, the nesting stays
     static string Marked(char sign, string line)
     {

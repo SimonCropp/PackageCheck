@@ -1,0 +1,91 @@
+﻿{
+  gone: {
+    Exit: 0,
+    Output:
+1 repository, 1 package version
+
+Release      Pass 1
+Integrity    Declared 1
+Stewardship  Active 1
+Exposure     None 1
+
+Alpha: nothing new, and the snapshot has findings that have gone away. Run again with --accept to keep {root}/Alpha/packagecheck.received.md
+    Acme.Gadget:
+      - Release: Hold
+      -   PC121: can now use the network, new in a minor or patch release (since 3.0.0)
+      + Release: Pass
+
+  },
+  strict: {
+    Exit: 1,
+    Output:
+1 repository, 1 package version
+
+Release      Pass 1
+Integrity    Declared 1
+Stewardship  Active 1
+Exposure     None 1
+
+Alpha: differs from the snapshot. Run again with --accept to keep {root}/Alpha/packagecheck.received.md
+    Acme.Gadget:
+      - Release: Hold
+      -   PC121: can now use the network, new in a minor or patch release (since 3.0.0)
+      + Release: Pass
+
+  },
+  backAgain: {
+    Exit: 0,
+    Output:
+1 repository, 1 package version
+
+Release      Hold 1
+Integrity    Declared 1
+Stewardship  Active 1
+Exposure     None 1
+
+Needs attention:
+  Acme.Gadget 3.0.1: Hold, Declared, Active, None
+    PC121: can now use the network, new in a minor or patch release (since 3.0.0)
+
+Alpha: matches the snapshot
+
+  },
+  accepted: {
+    Exit: 0,
+    Output:
+1 repository, 1 package version
+
+Release      Pass 1
+Integrity    Declared 1
+Stewardship  Active 1
+Exposure     None 1
+
+Alpha: snapshot updated at {root}/Alpha/packagecheck.verified.md
+    Acme.Gadget:
+      - Release: Hold
+      -   PC121: can now use the network, new in a minor or patch release (since 3.0.0)
+      + Release: Pass
+
+  },
+  backAfterAccepting: {
+    Exit: 1,
+    Output:
+1 repository, 1 package version
+
+Release      Hold 1
+Integrity    Declared 1
+Stewardship  Active 1
+Exposure     None 1
+
+Needs attention:
+  Acme.Gadget 3.0.1: Hold, Declared, Active, None
+    PC121: can now use the network, new in a minor or patch release (since 3.0.0)
+
+Alpha: differs from the snapshot. Run again with --accept to keep {root}/Alpha/packagecheck.received.md
+    Acme.Gadget:
+      - Release: Pass
+      + Release: Hold
+      +   PC121: can now use the network, new in a minor or patch release (since 3.0.0)
+
+  }
+}

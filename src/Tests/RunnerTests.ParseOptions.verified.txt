@@ -4,6 +4,7 @@
     two
   ],
   Accept: true,
+  Strict: true,
   Snapshot: all.verified.md,
   Transitive: true,
   Cooldown: 7,
