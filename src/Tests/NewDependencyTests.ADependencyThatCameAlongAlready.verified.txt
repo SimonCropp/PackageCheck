@@ -1,0 +1,4 @@
+﻿{
+  cameAlong: Pass: PC130 new dependency since 1.0.0: Acme.Core,
+  didNot: Hold: PC133 new dependency since 1.0.0 brings build-time code: Acme.Core (MSBuild files, MSBuild tasks, which can run commands)
+}

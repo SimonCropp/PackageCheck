@@ -390,6 +390,7 @@ Each version is compared with the version of the same package that came before i
 | PC130 | A dependency was added | Note |
 | PC131 | A dependency was added that first appeared less than 30 days before the release | Hold |
 | PC132 | A dependency was added that is not on the registry, or for npm one that is fetched from somewhere else | Hold |
+| PC133 | A dependency was added that runs code when the package is installed or a project that uses it is built (what counts is what counts for PC111), and that the version before did not bring along some other way | Hold |
 | PC141 | The version is less traceable to source than the one before | Hold |
 | PC142 | The source repository changed | Hold |
 | PC143 | npm: the version was not published by the build service npm was told to expect, as the one before it was | Hold |
@@ -412,6 +413,12 @@ PC106 and PC117 are about the name, and not about what a release changed. `Selen
 What .NET code can do is found by following calls from the public surface of each assembly, so code that is compiled in but never reached (an embedded polyfill, for example) does not count. Calls made only through reflection are not seen.
 
 What JavaScript can do is found by parsing it, with [Acornima](https://github.com/adams85/acornima). Reading starts at the files `package.json` names (`main`, `module`, `browser`, `exports`, `bin`) and follows each `require` and `import` from there, so a test or an example that was published along with the package does not count. Install scripts are read the same way, and apart from the rest. What counts is a module that is part of Node (`child_process`, `https`, `fs`), something a host offers everywhere (`fetch`, `WebSocket`, `process.env`), and a `require` or `import` of a name that is not written out. A name the file declares for itself is not taken for the host's, and reading `process.env.NODE_ENV` does not count. The code of dependencies does not either: each is a package of its own.
+
+PC133 is PC111 for a dependency. Whoever installs the package installs its dependencies with it, and what those run on installing or building runs as the package's own would. PC131 goes by how new the dependency is, and says nothing of one that was published and left to age. PC133 goes by what is in it:
+
+ * The dependency is read at the version a build would have been given on the day of the release. For NuGet that is the lowest version that will do, and for npm the highest that was out.
+ * A release that starts to name what the version before already brought along, through something else it depends on, gets no more than the note: nothing new runs for anyone.
+ * Not everything in a NuGet dependency gets as far as the project at the end. MSBuild files under `build` do not when the package was packed in the usual way, and those under `buildTransitive` do. Analyzers always do, even where the package says to leave them out.
 
 PC143 is what a stolen token looks like. A project that publishes from its build service has npm record that service with each version, and a version published by hand with somebody's token does not have it. That is how [axios 1.14.1](https://www.stepsecurity.io/blog/axios-compromised-on-npm-malicious-versions-drop-remote-access-trojan) was published in March 2026, along with a new dependency that was less than a day old (PC131). The two together are a `Block`. A project that publishes by hand once for reasons of its own gets a `Hold`, and one that starts to use trusted publishing gets nothing.
 
@@ -500,29 +507,33 @@ Numbers from December 2026. `packagecheck --history` repeats the first of these 
 
 ### Ordinary releases
 
-The last six releases of each of the 223 packages the [VerifyTests](https://github.com/VerifyTests) repositories use (those under 25 MB), each compared with the release before it: 1,308 releases. None is known to be malicious, so every one that was held is a false alarm.
+The last six releases of each of the 227 packages the [VerifyTests](https://github.com/VerifyTests) repositories use (those under 25 MB), each compared with the release before it: 1,337 releases. None is known to be malicious, so every one that was held is a false alarm.
 
 | | Releases | |
 | --- | --- | --- |
-| Held or blocked | 53 | 4.1% |
-| Blocked | 2 | 0.15% |
+| Held or blocked | 56 | 4.2% |
+| Blocked | 3 | 0.22% |
 
-42 of the 223 packages had at least one.
+45 of the 227 packages had at least one.
 
 | Rule | Releases | What they were |
 | --- | --- | --- |
 | PC111 | 16 | Packages starting to ship MSBuild files, analyzers or build tasks |
-| PC101 | 14 | Mostly an organization account added beside a person's, or one account added across a family of packages |
+| PC101 | 15 | Mostly an organization account added beside a person's, or one account added across a family of packages |
 | PC141 | 11 | Releases that stopped publishing symbols, lost Source Link or determinism, or named a commit that is not in the repository |
 | PC142 | 7 | Repositories split, merged, or transferred to another owner |
-| PC113, PC121 | 4 each | |
+| PC121 | 5 | |
+| PC113 | 4 | |
 | PC102, PC104 | 2 each | An account renamed, a certificate reissued under a new name |
+| PC133 | 3 | Dependencies that came with an analyzer or MSBuild files |
 | PC131 | 2 | A dependency that was less than 30 days old when the release took it on |
 | PC112 | 1 | |
 
-Both blocks (PC190) were a package handed to a new maintainer who added build tasks in the same release.
+Two of the blocks (PC190) were a package handed to a new maintainer who added build tasks in the same release. The third was an organization account added in the same release as two dependencies with MSBuild files (PC133).
 
-Of the 14 owners added, 11 already owned other packages with an existing owner and 3 did not. The 3 were two new maintainers of one project and another project's own organization account. The 11 include one of the two blocks, and the release of Moq that followed the incident below. The note on PC101 tells ordinary changes apart from each other, and does not tell an ordinary change from an incident.
+PC133 would have come up in 10 more releases if it did not leave out what the version before already brought along through something else, and 9 more releases would have been held.
+
+Of the 15 owners added, 12 already owned other packages with an existing owner and 3 did not. The 3 were two new maintainers of one project and another project's own organization account. The 12 include two of the three blocks, and the release of Moq that followed the incident below. The note on PC101 tells ordinary changes apart from each other, and does not tell an ordinary change from an incident.
 
 PC117 holds one of the packages in use, `Selenium.WebDriver.ChromeDriver`, which one person owns and nobody who owns `Selenium.WebDriver` does. Going by ids alone would hold nine more for nothing: `Spectre`, `Roslynator` and `FSharp` are packages as well, each owned by an account that owns none of the `Spectre.Console` packages, `Roslynator.Analyzers` or `FSharp.Core`, and nuget.org has reserved none of those three names for them.
 
@@ -563,19 +574,19 @@ Run over one package that is not on the list, and whose owner also owns a packag
 | --- | --- | --- |
 | Packages | 65 | 1,247 |
 | Releases | 390 | 3,656 |
-| Held or blocked | 20 (5.1%) | 275 (7.5%) |
+| Held or blocked | 20 (5.1%) | 278 (7.6%) |
 | Blocked | 0 | 0 |
-| Packages with at least one | 17 | 222 |
+| Packages with at least one | 17 | 224 |
 
 | Rule | Releases, of 3,656 | What they were |
 | --- | --- | --- |
 | PC101 | 201 | An owner added. 48 of them added an account that shares no other package with an existing owner |
-| PC141 | 38 | 34 published without the commit when the release before had it, 4 without provenance or with provenance that npm does not have |
+| PC141 | 42 | 33 published without the commit when the release before had it, 5 with a commit that is not in the repository, 4 without provenance or with provenance that npm does not have |
 | PC142 | 34 | Repositories that moved to an organization, or into a repository with others |
 | PC131 | 13 | Mostly part of the package split off into one of its own |
 | PC121 | 6 | |
 | PC102 | 3 | |
-| PC122, PC143 | 1 each | The one PC143 was a version of fastq published by hand |
+| PC122, PC133, PC143 | 1 each | The one PC133 was a dependency that sets up native code as it is installed, and the one PC143 a version of fastq published by hand |
 
 **Held for as long as they are in use.** Of the 1,367 package versions that those 65 packages bring along, 155 are held today. That is what the first run with `--transitive` over a large project looks like, and each is accepted once.
 
@@ -584,7 +595,7 @@ Run over one package that is not on the list, and whose owner also owns a packag
 
 **Two real repositories.** Of the 7 npm packages one of them asks for, 2 are held: a source repository that changed, and a typescript release that began to load modules by names worked out at run time. The other uses typescript and vite at two versions each, and one release of each comes back `Block`. Both were ordinary releases: an account that already published with the others was added, in the same release as dependencies that were new: 20 packages with native code for typescript, and one for vite. PC208 on that release of typescript is right, though. It names the `microsoft/TypeScript` repository, and its commit is in `microsoft/typescript-go`.
 
-**Known malware.** The list names about 226,000 npm packages, all but some 15,000 of the reports being about every version. The takeovers are among the rest, and npm deletes the bad versions, so `--history` has none to go over. A test has a release put together like the one of axios in March 2026: published around the trusted publisher, with a dependency a day old. It comes back `Block`.
+**Known malware.** The list names about 226,000 npm packages, all but some 15,000 of the reports being about every version. The takeovers are among the rest, and npm deletes the bad versions, so `--history` has none to go over. A test has a release put together like the one of axios in March 2026: published around the trusted publisher, with a dependency a day old. It comes back `Block`. So does one whose dependency was published months ahead, for PC133.
 
 **Lock files.** Those of nine public repositories, between them in every format but bun's, were read and compared with an independent count: all of the 11,371 entries matched. bun's was read for two repositories.
 
@@ -604,6 +615,7 @@ Run over one package that is not on the list, and whose owner also owns a packag
  * PC117 needs a package to carry the name. An id that starts with a name nuget.org has reserved, where no package has exactly that name, is not compared with anything.
  * npm's search lists at most 5,000 of an account's packages, and for PC116 the 1,000 best known are looked at. If it cannot be asked, the run stops and says so. `--no-owner-search` and `--no-malware-owners` get past it.
  * Dependencies are looked up in the malware list by id, one level down. With `--transitive` every package a restored project pulled in, or an npm lock file names, is looked up at the version it resolved to.
+ * PC133 reads the dependency that was added, and not what that one depends on. Nor does it look at a dependency that was there already and runs code from some later version on. `--transitive` measures all of those as packages of their own.
  * No check that the files in the package come from the commit it names. Source linked means the package is consistent with its own claims, and that GitHub has the commit. Attested means a build service says so.
  * Source repositories are asked about on GitHub only. A repository on another host is taken at its word.
  * Obfuscation is detected by a heuristic that misses most commercial obfuscators.

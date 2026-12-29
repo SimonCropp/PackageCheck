@@ -32,6 +32,9 @@ public static class PackageInspector
 
         var hooks = new SortedSet<string>(StringComparer.Ordinal);
         var actions = new SortedSet<string>(StringComparer.Ordinal);
+        var transitiveHooks = new SortedSet<string>(StringComparer.Ordinal);
+        var transitiveActions = new SortedSet<string>(StringComparer.Ordinal);
+        var importsOthers = false;
         var runtime = new List<AssemblyFacts>();
         var tools = new List<AssemblyFacts>();
         var native = false;
@@ -51,14 +54,24 @@ public static class PackageInspector
             if (buildFolders.Contains(top) && extension is ".props" or ".targets")
             {
                 await using var stream = reader.GetStream(file);
-                var inert = ScanBuildFile(stream, hooks, actions);
+                var scan = ScanBuildFile(stream);
+                hooks.UnionWith(scan.Hooks);
+                actions.UnionWith(scan.Actions);
                 if (top == "sdk")
                 {
                     hooks.Add(BuildHook.MsBuildSdk);
                 }
-                else if (!inert)
+                else if (!scan.Inert)
                 {
                     hooks.Add(BuildHook.MsBuildFiles);
+                }
+
+                if (top == "buildtransitive" && !scan.Inert)
+                {
+                    transitiveHooks.Add(BuildHook.MsBuildFiles);
+                    transitiveHooks.UnionWith(scan.Hooks);
+                    transitiveActions.UnionWith(scan.Actions);
+                    importsOthers |= scan.Imports;
                 }
 
                 continue;
@@ -121,6 +134,13 @@ public static class PackageInspector
             }
         }
 
+        // Most files under buildTransitive only import the ones under build
+        if (importsOthers)
+        {
+            transitiveHooks.UnionWith(hooks.Where(_ => _ == BuildHook.MsBuildTasks));
+            transitiveActions.UnionWith(actions);
+        }
+
         // What a consumer references is what should trace to source. A package with nothing to reference
         // (an analyzer, a set of build tasks) is judged on the code it ships instead.
         var traced = await AddSymbols(runtime.Count > 0 ? runtime : tools, reader, files, openSymbols, cancel);
@@ -153,8 +173,35 @@ public static class PackageInspector
             ToolCapabilities = Union(tools),
             NativeBinaries = native,
             Obfuscated = runtime.Concat(tools).Any(_ => _.Obfuscated),
-            Source = Summarize(traced, commit)
+            Source = Summarize(traced, commit),
+            NuGet = new()
+            {
+                Requests = Requests(nuspec),
+                TransitiveHooks = transitiveHooks.ToList(),
+                TransitiveActions = transitiveActions.ToList()
+            }
         };
+    }
+
+    static List<NuGetRequest> Requests(NuspecReader nuspec) =>
+        nuspec
+            .GetDependencyGroups()
+            .SelectMany(_ => _.Packages)
+            .Select(_ => new NuGetRequest(_.Id, _.VersionRange.ToNormalizedString(), Includes(_, "Build"), Includes(_, "BuildTransitive")))
+            .Distinct()
+            .OrderBy(_ => _.Id, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(_ => _.Range, StringComparer.Ordinal)
+            .ThenBy(_ => _.Build)
+            .ThenBy(_ => _.BuildTransitive)
+            .ToList();
+
+    // Everything comes along unless something is said, and leaving out goes ahead of taking in
+    static bool Includes(NuGet.Packaging.Core.PackageDependency dependency, string asset)
+    {
+        bool Names(IReadOnlyList<string> assets) =>
+            assets.Any(_ => _.Equals(asset, StringComparison.OrdinalIgnoreCase) || _.Equals("All", StringComparison.OrdinalIgnoreCase));
+
+        return (dependency.Include.Count == 0 || Names(dependency.Include)) && !Names(dependency.Exclude);
     }
 
     // NuGet hands a consuming project only what is under lib and runtimes, and copies content into it.
@@ -187,11 +234,16 @@ public static class PackageInspector
     static readonly string[] inertProjectAttributes = ["InitialTargets", "DefaultTargets", "ToolsVersion", "xmlns"];
     static readonly string[] inertTargetAttributes = ["Name", "Condition", "BeforeTargets", "AfterTargets"];
 
-    /// <returns>
+    /// <param name="Inert">
     /// True when the file can do nothing but put a warning, an error or a message in the build log, which
     /// is what the targets that tell a project its framework is unsupported do.
-    /// </returns>
-    static bool ScanBuildFile(Stream stream, SortedSet<string> hooks, SortedSet<string> actions)
+    /// </param>
+    /// <param name="Imports">Whether it takes in other files.</param>
+    /// <param name="Hooks">What there is to it beyond being an MSBuild file.</param>
+    /// <param name="Actions">What it does beyond setting properties and items.</param>
+    record BuildFileScan(bool Inert, bool Imports, IReadOnlyCollection<string> Hooks, IReadOnlyCollection<string> Actions);
+
+    static BuildFileScan ScanBuildFile(Stream stream)
     {
         XDocument document;
         try
@@ -201,14 +253,17 @@ public static class PackageInspector
         catch (System.Xml.XmlException)
         {
             // What cannot be read cannot be called inert
-            return false;
+            return new(false, true, [], []);
         }
 
+        var hooks = new HashSet<string>(StringComparer.Ordinal);
+        var actions = new HashSet<string>(StringComparer.Ordinal);
         ScanBuildActions(document, hooks, actions);
-        return document.Root is { } root &&
-               root.Name.LocalName == "Project" &&
-               root.Attributes().All(_ => inertProjectAttributes.Contains(_.Name.LocalName)) &&
-               root.Elements().All(IsNoticeTarget);
+        var inert = document.Root is { } root &&
+                    root.Name.LocalName == "Project" &&
+                    root.Attributes().All(_ => inertProjectAttributes.Contains(_.Name.LocalName)) &&
+                    root.Elements().All(IsNoticeTarget);
+        return new(inert, document.Descendants().Any(_ => _.Name.LocalName == "Import"), hooks, actions);
     }
 
     static bool IsNoticeTarget(XElement element) =>
@@ -216,7 +271,7 @@ public static class PackageInspector
         element.Attributes().All(_ => inertTargetAttributes.Contains(_.Name.LocalName)) &&
         element.Elements().All(task => noticeTasks.Contains(task.Name.LocalName) && !task.HasElements);
 
-    static void ScanBuildActions(XDocument document, SortedSet<string> hooks, SortedSet<string> actions)
+    static void ScanBuildActions(XDocument document, HashSet<string> hooks, HashSet<string> actions)
     {
         foreach (var element in document.Descendants())
         {

@@ -1,0 +1,10 @@
+﻿{
+  nothingThatRuns: Pass: PC130 new dependency since 1.0.0: Acme.Core,
+  build: Hold: PC133 new dependency since 1.0.0 brings build-time code: Acme.Core (MSBuild files, MSBuild tasks, which can run commands),
+  buildLeftOut: Pass: PC130 new dependency since 1.0.0: Acme.Core,
+  transitive: Hold: PC133 new dependency since 1.0.0 brings build-time code: Acme.Core (MSBuild files),
+  transitiveImports: Hold: PC133 new dependency since 1.0.0 brings build-time code: Acme.Core (MSBuild files, MSBuild tasks, which can run commands),
+  transitiveLeftOut: Pass: PC130 new dependency since 1.0.0: Acme.Core,
+  onlyCompile: Pass: PC130 new dependency since 1.0.0: Acme.Core,
+  sourceFiles: Pass: PC130 new dependency since 1.0.0: Acme.Core
+}

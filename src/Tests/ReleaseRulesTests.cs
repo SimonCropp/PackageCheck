@@ -146,6 +146,39 @@ public class ReleaseRulesTests
         return Verify(Evaluate(Facts("1.0.0"), current, new NewDependency("Acme.Core", true, released.AddYears(-3))));
     }
 
+    // However old it is, and as well as being new when it is that too
+    [Test]
+    public Task DependencyThatRunsCode()
+    {
+        var established = new NewDependency("Acme.Build", true, released.AddYears(-3))
+        {
+            // Of what the code can do, only what a hijacked release needs is said
+            Code = new(
+                [BuildHook.MsBuildFiles, BuildHook.MsBuildTasks],
+                [BuildAction.RunsCommands],
+                [Capability.Network, Capability.Processes, Capability.FileSystem])
+        };
+        var young = new NewDependency("Acme.Analyzers", true, released.AddDays(-5))
+        {
+            Code = new([BuildHook.Analyzers], [], [])
+        };
+        return Verify(Evaluate(Facts("1.0.0"), Facts("1.0.1"), established, young));
+    }
+
+    [Test]
+    public Task OwnerAddedAndDependencyThatRunsCode()
+    {
+        var current = Facts("1.0.1") with
+        {
+            Owners = ["acme", "newcomer"]
+        };
+        var dependency = new NewDependency("Acme.Build", true, released.AddYears(-3))
+        {
+            Code = new([BuildHook.MsBuildFiles], [], [])
+        };
+        return Verify(Evaluate(Facts("1.0.0"), current, dependency));
+    }
+
     [Test]
     public Task DependencyNotOnFeed()
     {

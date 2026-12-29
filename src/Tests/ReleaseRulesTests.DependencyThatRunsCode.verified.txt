@@ -1,0 +1,21 @@
+﻿{
+  Verdict: Hold,
+  ComparedWith: 1.0.0,
+  Findings: [
+    {
+      Rule: PC133,
+      Message: new dependency since 1.0.0 brings build-time code: Acme.Analyzers (analyzers),
+      IsNote: false
+    },
+    {
+      Rule: PC133,
+      Message: new dependency since 1.0.0 brings build-time code: Acme.Build (MSBuild files, MSBuild tasks, which can run commands, use the network, start processes),
+      IsNote: false
+    },
+    {
+      Rule: PC131,
+      Message: new dependency Acme.Analyzers first appeared less than 30 days before this release,
+      IsNote: false
+    }
+  ]
+}

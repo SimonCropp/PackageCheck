@@ -154,7 +154,7 @@ public class PackageChecker(
                 PreviousFacts = previousFacts,
                 Integrity = integrity.Level,
                 PreviousIntegrity = previousIntegrity,
-                NewDependencies = await NewDependencies(currentFacts, previousFacts, cancel),
+                NewDependencies = await NewDependencies(currentFacts, previousFacts, current?.Published, cancel),
                 MaliciousVersions = reports,
                 SetAside = setAside,
                 MaliciousDependencies = await MaliciousDependencies(currentFacts, cancel),
@@ -435,7 +435,7 @@ public class PackageChecker(
         return (repository, await host.GetRepository(repository, cancel));
     }
 
-    async Task<IReadOnlyList<NewDependency>> NewDependencies(PackageFacts? current, PackageFacts? previous, Cancel cancel)
+    async Task<IReadOnlyList<NewDependency>> NewDependencies(PackageFacts? current, PackageFacts? previous, DateTimeOffset? published, Cancel cancel)
     {
         if (current == null || previous == null)
         {
@@ -446,10 +446,94 @@ public class PackageChecker(
         foreach (var dependency in current.Dependencies.Except(previous.Dependencies, ids))
         {
             var versions = await feed.GetVersions(dependency, cancel);
-            result.Add(new(dependency, versions.Count > 0, versions.Min(_ => _.Published)));
+            var (installed, unread) = await ReadInstalled(current, dependency, published, cancel);
+            var code = DependencyRules.Running(current, installed);
+            // Looked for only when it matters, since it can mean reading many packages
+            if (code.Hooks.Count > 0 && await CameAlong(previous, dependency, published, cancel))
+            {
+                code = RunningCode.None;
+            }
+
+            result.Add(
+                new(dependency, versions.Count > 0, versions.Min(_ => _.Published))
+                {
+                    Code = code,
+                    Unread = unread
+                });
         }
 
         return result;
+    }
+
+    // What installing the first gives of the second. One that is listed as malicious is not fetched: that it is
+    // listed is a finding already.
+    async Task<(IReadOnlyList<PackageFacts> Facts, bool Unread)> ReadInstalled(PackageFacts dependent, string dependency, DateTimeOffset? published, Cancel cancel)
+    {
+        var versions = await feed.GetVersions(dependency, cancel);
+        var reports = malware == null ? [] : await malware.GetReports(dependency, cancel);
+        var result = new List<PackageFacts>();
+        var unread = false;
+        foreach (var version in DependencyRules.Installed(dependent, dependency, versions, published))
+        {
+            if (reports.Any(_ => !_.SetAside && _.Covers(version)))
+            {
+                continue;
+            }
+
+            if (await GetFacts(dependency, version, cancel) is { } read)
+            {
+                result.Add(read);
+            }
+            else
+            {
+                unread = true;
+            }
+        }
+
+        return (result, unread);
+    }
+
+    // Past this many packages the answer is taken to be no, which is the one that gets the release looked at
+    const int searchLimit = 200;
+
+    // A package often starts to name what it had all along through something else it depends on. Nothing new
+    // then runs for anyone who installs it.
+    async Task<bool> CameAlong(PackageFacts previous, string dependency, DateTimeOffset? published, Cancel cancel)
+    {
+        var seen = new HashSet<string>(ids)
+        {
+            previous.Id
+        };
+        IReadOnlyList<PackageFacts> level = [previous];
+        while (level.Count > 0)
+        {
+            var next = new List<(PackageFacts Dependent, string Id)>();
+            foreach (var dependent in level)
+            {
+                if (dependent.Dependencies.Contains(dependency, ids))
+                {
+                    return true;
+                }
+
+                next.AddRange(
+                    dependent
+                        .Dependencies
+                        .Where(seen.Add)
+                        .Select(_ => (dependent, _)));
+            }
+
+            if (seen.Count > searchLimit)
+            {
+                return false;
+            }
+
+            var read = await Task.WhenAll(next.Select(_ => ReadInstalled(_.Dependent, _.Id, published, cancel)));
+            level = read
+                .SelectMany(_ => _.Facts)
+                .ToList();
+        }
+
+        return false;
     }
 
     Task<PackageFacts?> GetFacts(string id, string version, Cancel cancel) =>

@@ -1,0 +1,9 @@
+﻿{
+  release: Hold: PC133 new dependency since 1.0.0 brings build-time code: Acme.Core (MSBuild files, MSBuild tasks, which can run commands),
+  packagesOpened: [
+    Acme.App 1.0.1,
+    Acme.App 1.0.0,
+    Acme.Core 1.0.0,
+    Acme.Core 1.6.0
+  ]
+}

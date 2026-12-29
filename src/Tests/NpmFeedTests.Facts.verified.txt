@@ -34,7 +34,8 @@
       OutsideDependencies: null,
       Ranges: null,
       UnreadCode: false
-    }
+    },
+    NuGet: null
   },
   latest: {
     Id: @acme/widget,
@@ -76,7 +77,8 @@
       OutsideDependencies: null,
       Ranges: null,
       UnreadCode: false
-    }
+    },
+    NuGet: null
   },
   gone: null,
   Requests: [

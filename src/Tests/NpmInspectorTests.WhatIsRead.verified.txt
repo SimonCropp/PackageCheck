@@ -49,5 +49,6 @@
       sprocket: ^2.0.0
     },
     UnreadCode: false
-  }
+  },
+  NuGet: null
 }

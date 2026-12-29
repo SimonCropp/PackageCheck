@@ -1,0 +1,4 @@
+﻿{
+  property: Hold: PC133 new dependency since 1.0.0 brings build-time code: Acme.Core (MSBuild files),
+  task: Hold: PC133 new dependency since 1.0.0 brings build-time code: Acme.Core (MSBuild files, MSBuild tasks, which can start processes)
+}

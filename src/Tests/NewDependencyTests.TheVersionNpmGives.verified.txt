@@ -1,0 +1,8 @@
+﻿{
+  highest: Hold: PC133 new dependency since 1.0.0 brings install-time code: gadget (postinstall script, which can use the network, start processes),
+  notAccepted: Pass: PC130 new dependency since 1.0.0: gadget,
+  publishedLater: Pass: PC130 new dependency since 1.0.0: gadget,
+  prerelease: Pass: PC130 new dependency since 1.0.0: gadget,
+  onlyLater: Hold: PC133 new dependency since 1.0.0 brings install-time code: gadget (postinstall script, which can use the network, start processes),
+  noneAccepted: Pass: PC130 new dependency since 1.0.0: gadget
+}

@@ -1,6 +1,17 @@
 namespace PackageCheck;
 
-record NewDependency(string Id, bool OnFeed, DateTimeOffset? FirstPublished);
+record NewDependency(string Id, bool OnFeed, DateTimeOffset? FirstPublished)
+{
+    /// <summary>
+    /// What of it runs for anyone who installs the package, and did not with the version before.
+    /// </summary>
+    public RunningCode Code { get; init; } = RunningCode.None;
+
+    /// <summary>
+    /// True when it is on the feed and could not be read.
+    /// </summary>
+    public bool Unread { get; init; }
+}
 
 /// <param name="Root">
 /// A package whose id this package's id starts with, and whose prefix nuget.org has reserved for its
@@ -398,6 +409,24 @@ static class ReleaseRules
         var young = new List<string>();
         foreach (var dependency in input.NewDependencies.OrderBy(_ => _.Id, StringComparer.OrdinalIgnoreCase))
         {
+            var code = dependency.Code;
+            var runs = code.Hooks.Count > 0;
+            if (runs)
+            {
+                // Judged like code of the package's own (PC111): whoever installs the one runs the other
+                executionChanged = true;
+                List<string> abilities =
+                [
+                    .. code.Actions,
+                    .. code
+                        .Capabilities
+                        .Where(gated.Contains)
+                        .Select(_ => CapabilityRules.Describe(_, input.Ecosystem))
+                ];
+                var able = abilities.Count == 0 ? "" : $", which can {Join(abilities)}";
+                Hold("PC133", $"new dependency {since} brings {CapabilityRules.BuildTime(input.Ecosystem)}: {dependency.Id} ({Join(code.Hooks)}{able})");
+            }
+
             if (!dependency.OnFeed)
             {
                 executionChanged = true;
@@ -409,7 +438,11 @@ static class ReleaseRules
             {
                 young.Add(dependency.Id);
             }
-            else
+            else if (dependency.Unread)
+            {
+                Note("PC130", $"new dependency {since}: {dependency.Id}, which could not be read");
+            }
+            else if (!runs)
             {
                 Note("PC130", $"new dependency {since}: {dependency.Id}");
             }

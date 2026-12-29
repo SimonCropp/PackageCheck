@@ -33,5 +33,10 @@
     MatchingCommit: 0,
     SourceLinkRepository: null
   },
-  Npm: null
+  Npm: null,
+  NuGet: {
+    Requests: null,
+    TransitiveHooks: null,
+    TransitiveActions: null
+  }
 }

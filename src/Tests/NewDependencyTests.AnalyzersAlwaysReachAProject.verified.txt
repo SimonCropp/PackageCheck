@@ -1,0 +1,1 @@
+﻿Hold: PC133 new dependency since 1.0.0 brings build-time code: Acme.Core (analyzers)

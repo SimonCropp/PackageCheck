@@ -1,0 +1,1 @@
+﻿Pass: PC130 new dependency since 1.0.0: Acme.Core, which could not be read

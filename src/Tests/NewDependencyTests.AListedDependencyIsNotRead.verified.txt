@@ -1,0 +1,17 @@
+﻿{
+  listed: {
+    release: Block: PC110 depends on Acme.Core, which is listed as malicious (MAL-2024-1); PC130 new dependency since 1.0.0: Acme.Core,
+    packagesOpened: [
+      Acme.App 1.0.1,
+      Acme.App 1.0.0
+    ]
+  },
+  setAside: {
+    release: Hold: PC115 depends on Acme.Core, which is named in a malware report that has been set aside (MAL-2024-1); PC133 new dependency since 1.0.0 brings build-time code: Acme.Core (MSBuild files, MSBuild tasks, which can run commands),
+    packagesOpened: [
+      Acme.App 1.0.1,
+      Acme.App 1.0.0,
+      Acme.Core 1.0.0
+    ]
+  }
+}

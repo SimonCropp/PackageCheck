@@ -66,7 +66,43 @@ public record PackageFacts
     /// What is known only of a package from npm. Null for a package from nuget.org.
     /// </summary>
     public NpmFacts? Npm { get; init; }
+
+    /// <summary>
+    /// What is known only of a package from nuget.org. Null for a package from npm.
+    /// </summary>
+    public NuGetFacts? NuGet { get; init; }
 }
+
+/// <summary>
+/// What decides which of a package's build files reach a project that did not ask for the package itself.
+/// </summary>
+public record NuGetFacts
+{
+    /// <summary>
+    /// How each dependency is asked for. One that is asked for in different ways for different target
+    /// frameworks is here once for each way.
+    /// </summary>
+    public IReadOnlyList<NuGetRequest> Requests { get; init; } = [];
+
+    /// <summary>
+    /// Those of <see cref="PackageFacts.BuildHooks"/> that come from MSBuild files under buildTransitive, or
+    /// from files that those import.
+    /// </summary>
+    public IReadOnlyList<string> TransitiveHooks { get; init; } = [];
+
+    /// <summary>
+    /// Those of <see cref="PackageFacts.BuildActions"/> that the same files do.
+    /// </summary>
+    public IReadOnlyList<string> TransitiveActions { get; init; } = [];
+}
+
+/// <param name="Id">The dependency.</param>
+/// <param name="Range">The versions that will do, as NuGet writes a range.</param>
+/// <param name="Build">
+/// Whether its MSBuild files come along. Packing a project leaves them out unless told otherwise.
+/// </param>
+/// <param name="BuildTransitive">Whether those under buildTransitive come along.</param>
+public record NuGetRequest(string Id, string Range, bool Build, bool BuildTransitive);
 
 /// <summary>
 /// What npm records about a version that nuget.org has no equivalent of.
