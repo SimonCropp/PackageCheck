@@ -57,7 +57,7 @@ public class PackageInspectorTests
             </Project>
             """;
 
-        async Task<string> Hooks(string targets)
+        static async Task<string> Hooks(string targets)
         {
             var package = PackageFactory.Create(
                 "Acme.Widget",

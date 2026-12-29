@@ -210,13 +210,13 @@ sealed class JavaScriptFile
                 return;
 
             case IFunction function:
-                Name((function.Id as Identifier)?.Name);
+                Name(function.Id?.Name);
                 foreach (var parameter in function.Params)
                 {
                     push(parameter);
                 }
 
-                push((Node) function.Body);
+                push(function.Body);
                 return;
 
             case ClassExpression expression:

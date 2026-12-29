@@ -71,7 +71,7 @@ public class NpmInspectorTests
     [Test]
     public async Task NativeCode()
     {
-        async Task<string> Hooks(string json, params (string, string)[] files)
+        static async Task<string> Hooks(string json, params (string, string)[] files)
         {
             var facts = await NpmFactory.Inspect(json, files);
             return $"{string.Join(", ", facts.BuildHooks)}|{facts.NativeBinaries}";

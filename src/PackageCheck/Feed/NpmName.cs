@@ -10,8 +10,8 @@ static partial class NpmName
 
     // Names registered before npm tightened its rules hold capitals and other marks, so this keeps out
     // only what would change which address is asked for
-    [System.Text.RegularExpressions.GeneratedRegex(@"^(@[^/\\@:%?#\s\p{C}]+/)?[^/\\@:%?#\s\p{C}]+$")]
-    private static partial System.Text.RegularExpressions.Regex Shape();
+    [GeneratedRegex(@"^(@[^/\\@:%?#\s\p{C}]+/)?[^/\\@:%?#\s\p{C}]+$")]
+    private static partial Regex Shape();
 
     public static bool IsValid(string name) =>
         name.Length <= 214 &&

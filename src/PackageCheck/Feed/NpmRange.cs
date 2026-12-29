@@ -11,14 +11,14 @@ namespace PackageCheck;
 /// </remarks>
 sealed partial class NpmRange
 {
-    [System.Text.RegularExpressions.GeneratedRegex(@"^(?<sign>\^|~>?|<=|>=|<|>|=)?[v=]*(?<major>\d+|[xX*])(?:\.(?<minor>\d+|[xX*]))?(?:\.(?<patch>\d+|[xX*]))?(?<label>-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")]
-    private static partial System.Text.RegularExpressions.Regex Comparator();
+    [GeneratedRegex(@"^(?<sign>\^|~>?|<=|>=|<|>|=)?[v=]*(?<major>\d+|[xX*])(?:\.(?<minor>\d+|[xX*]))?(?:\.(?<patch>\d+|[xX*]))?(?<label>-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")]
+    private static partial Regex Comparator();
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"(?<=[\^~<>=])\s+")]
-    private static partial System.Text.RegularExpressions.Regex SpaceAfterSign();
+    [GeneratedRegex(@"(?<=[\^~<>=])\s+")]
+    private static partial Regex SpaceAfterSign();
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"^(\S+)\s+-\s+(\S+)$")]
-    private static partial System.Text.RegularExpressions.Regex Between();
+    [GeneratedRegex(@"^(\S+)\s+-\s+(\S+)$")]
+    private static partial Regex Between();
 
     /// <param name="From">The lowest version in the span. Null when it has no lower end.</param>
     /// <param name="Above">Whether the lowest itself is left out.</param>

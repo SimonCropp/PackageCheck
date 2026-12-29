@@ -26,7 +26,10 @@ static class ExposureRules
 
         var version = NuGetVersion.Parse(current.Version);
         var clean = versions
-            .Where(_ => _.Listed && _.Advisories.Count == 0)
+            .Where(_ => _ is
+            {
+                Listed: true, Advisories.Count: 0
+            })
             .Select(_ => NuGetVersion.Parse(_.Version))
             .Where(_ => _ > version && (version.IsPrerelease || !_.IsPrerelease))
             .Order()

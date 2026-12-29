@@ -50,13 +50,13 @@ public class NewDependencyTests
         const string property = "<Project><PropertyGroup><Acme>true</Acme></PropertyGroup></Project>";
         const string packed = "exclude=\"Build,Analyzers\"";
 
-        async Task<string> Release(string attributes, params (string Path, string Content)[] files)
+        static Task<string> Release(string attributes, params (string Path, string Content)[] files)
         {
             var feed = new FakeFeed()
                 .Add("Acme.App", "1.0.0", now.AddDays(-60), App("1.0.0"))
                 .Add("Acme.App", "1.0.1", now.AddDays(-30), App("1.0.1", Dependency("Acme.Core", attributes)))
                 .Add("Acme.Core", "1.0.0", now.AddDays(-900), Library("Acme.Core", "1.0.0", files));
-            return await Check(feed);
+            return Check(feed);
         }
 
         await Verify(
@@ -121,7 +121,7 @@ public class NewDependencyTests
     [Test]
     public async Task AListedDependencyIsNotRead()
     {
-        async Task<object> Release(IMalwareList malware)
+        static async Task<object> Release(IMalwareList malware)
         {
             var feed = new FakeFeed()
                 .Add("Acme.App", "1.0.0", now.AddDays(-60), App("1.0.0"))
@@ -165,7 +165,7 @@ public class NewDependencyTests
             public class Stamp { public void Run() => Process.Start("git"); }
             """;
 
-        async Task<string> Release(string targets)
+        static Task<string> Release(string targets)
         {
             var core = PackageFactory.Create(
                 "Acme.Core",
@@ -178,7 +178,7 @@ public class NewDependencyTests
                 .Add("Acme.App", "1.0.0", now.AddDays(-60), App("1.0.0"))
                 .Add("Acme.App", "1.0.1", now.AddDays(-30), App("1.0.1", Dependency("Acme.Core")))
                 .Add("Acme.Core", "1.0.0", now.AddDays(-900), core);
-            return await Check(feed);
+            return Check(feed);
         }
 
         await Verify(
@@ -193,7 +193,7 @@ public class NewDependencyTests
     [Test]
     public async Task ADependencyThatCameAlongAlready()
     {
-        async Task<string> Release(string before)
+        static Task<string> Release(string before)
         {
             var feed = new FakeFeed()
                 .Add("Acme.App", "1.0.0", now.AddDays(-60), App("1.0.0", Dependency("Acme.Middle")))
@@ -203,7 +203,7 @@ public class NewDependencyTests
                 // Each depends on the other, which happens
                 .Add("Acme.Lower", "1.0.0", now.AddDays(-900), Depending("Acme.Lower", "Acme.Middle", before))
                 .Add("Acme.Other", "1.0.0", now.AddDays(-900), Library("Acme.Other", "1.0.0"));
-            return await Check(feed);
+            return Check(feed);
         }
 
         await Verify(
@@ -249,8 +249,8 @@ public class NewDependencyTests
     [Test]
     public async Task TheVersionNpmGives()
     {
-        async Task<string> Release(string range, params NpmRelease[] releases) =>
-            await CheckNpm(
+        static Task<string> Release(string range, params NpmRelease[] releases) =>
+            CheckNpm(
                 new FakeNpm()
                     .Add("widget", Widget("1.0.0", 60), Widget("1.0.1", 30, $$"""{ "gadget": "{{range}}" }"""))
                     .Add("gadget", releases));

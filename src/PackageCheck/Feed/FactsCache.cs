@@ -6,7 +6,7 @@ namespace PackageCheck;
 /// </summary>
 public class FactsCache(string directory)
 {
-    const string shape = "facts-3";
+    const string shape = "facts-4";
     const string npmShape = "facts-npm-1";
 
     static readonly JsonSerializerOptions options = new()

@@ -10,7 +10,7 @@ record NpmPackages(IReadOnlyList<UsedPackage> Packages, IReadOnlyList<string> No
 /// </summary>
 sealed class NpmScanner(string root, bool transitive)
 {
-    sealed record Project(string File, string Folder, IReadOnlyList<NpmRequest> Requests);
+    sealed record Project(string Folder, IReadOnlyList<NpmRequest> Requests);
 
     readonly List<Project> projects = [];
     readonly HashSet<string> names = new(StringComparer.Ordinal);
@@ -83,7 +83,7 @@ sealed class NpmScanner(string root, bool transitive)
                 // what is installed for it
                 .DistinctBy(_ => _.Name, StringComparer.Ordinal)
                 .ToList();
-            projects.Add(new(file, FolderOf(file), requests));
+            projects.Add(new(FolderOf(file), requests));
         }
         catch (JsonException)
         {

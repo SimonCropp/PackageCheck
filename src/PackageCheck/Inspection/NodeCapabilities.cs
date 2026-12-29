@@ -34,14 +34,15 @@ static class NodeCapabilities
 
     // Names no function would be given for any other reason. A bundler renames "require", and these are
     // still recognised when it has.
-    static readonly HashSet<string> distinctive = new(StringComparer.Ordinal)
-    {
+    static readonly HashSet<string> distinctive =
+    [
+        with(StringComparer.Ordinal),
         "child_process",
         "http2",
         "dgram",
         "fs/promises",
         "dns/promises"
-    };
+    ];
 
     static readonly Dictionary<string, Capability> globals = new(StringComparer.Ordinal)
     {

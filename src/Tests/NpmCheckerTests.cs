@@ -19,7 +19,7 @@ public class NpmCheckerTests
     [Test]
     public async Task ADependencyThatWasTakenOver()
     {
-        async Task<string> Release(string range, NpmRelease[] releases, params string[] reported)
+        static async Task<string> Release(string range, NpmRelease[] releases, params string[] reported)
         {
             var npm = new FakeNpm()
                 .Add("widget", new NpmRelease("1.0.0", now.AddDays(-90))

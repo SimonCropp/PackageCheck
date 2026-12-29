@@ -105,7 +105,7 @@ public class NpmFeedTests
     [Test]
     public async Task Provenance()
     {
-        async Task<string> Read(Action<FakeNpm> change)
+        static async Task<string> Read(Action<FakeNpm> change)
         {
             var npm = Npm();
             change(npm);

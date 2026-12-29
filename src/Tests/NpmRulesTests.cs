@@ -70,7 +70,7 @@ public class NpmRulesTests
     [Test]
     public async Task NewDependencies()
     {
-        NewDependency Young(string id) =>
+        static NewDependency Young(string id) =>
             new(id, true, released.AddDays(-2));
 
         await Verify(
@@ -106,7 +106,7 @@ public class NpmRulesTests
     [Test]
     public async Task Integrity()
     {
-        string Evaluate(PackageFacts? facts, bool? found = true)
+        static string Evaluate(PackageFacts? facts, bool? found = true)
         {
             var check = found == null ? new SourceCheck(new(false, false), false) : new SourceCheck(new(true, false), found.Value);
             var integrity = IntegrityRules.Evaluate(facts, check);

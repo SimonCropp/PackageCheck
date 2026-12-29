@@ -13,18 +13,19 @@ namespace PackageCheck;
 /// constructors, the entry point) and follows calls from there. A type's virtual methods count once the
 /// type is created or named in reachable code. Code reached only by reflection, or only from an assembly
 /// named in InternalsVisibleTo, is not seen.
+/// <para>
+/// An assembly can be made to stop whoever reads it, with types nested in a ring, for one. Running out of
+/// stack ends the process and cannot be caught, so nothing here calls itself to follow what an assembly says.
+/// </para>
 /// </remarks>
 sealed class CodeScanner
 {
     static readonly OperandType[] oneByte = OperandTable(false);
     static readonly OperandType[] twoByte = OperandTable(true);
 
-    // Marks a name from the provider as a type defined in the assembly being read, followed by its row
-    const char ownType = '\u0001';
-
     readonly PEReader portableExecutable;
     readonly MetadataReader reader;
-    readonly OwnTypeNames names;
+    readonly Dictionary<TypeDefinitionHandle, bool> visible = [];
     readonly HashSet<TypeDefinitionHandle> live = [];
     readonly HashSet<MethodDefinitionHandle> reached = [];
     readonly Queue<MethodDefinitionHandle> pending = new();
@@ -34,7 +35,6 @@ sealed class CodeScanner
     {
         this.portableExecutable = portableExecutable;
         this.reader = reader;
-        names = new();
     }
 
     public static HashSet<Capability> Scan(PEReader portableExecutable, MetadataReader reader)
@@ -70,12 +70,9 @@ sealed class CodeScanner
     static HashSet<Capability> ScanEverything(MetadataReader reader)
     {
         var found = new HashSet<Capability>();
-        var names = new OwnTypeNames();
         foreach (var handle in reader.MemberReferences)
         {
-            var member = reader.GetMemberReference(handle);
-            if (ParentName(reader, member.Parent, names) is { } type &&
-                CapabilityRules.Match(type, reader.GetString(member.Name)) is { } capability)
+            if (Match(reader, reader.GetMemberReference(handle)) is { } capability)
             {
                 found.Add(capability);
             }
@@ -94,8 +91,8 @@ sealed class CodeScanner
         foreach (var handle in reader.TypeDefinitions)
         {
             var type = reader.GetTypeDefinition(handle);
-            var visible = IsVisible(handle);
-            if (visible)
+            var isVisible = IsVisible(handle);
+            if (isVisible)
             {
                 MarkLive(handle);
             }
@@ -104,7 +101,7 @@ sealed class CodeScanner
             {
                 var method = reader.GetMethodDefinition(methodHandle);
                 var access = method.Attributes & MethodAttributes.MemberAccessMask;
-                var callable = visible && access is MethodAttributes.Public or MethodAttributes.Family or MethodAttributes.FamORAssem;
+                var callable = isVisible && access is MethodAttributes.Public or MethodAttributes.Family or MethodAttributes.FamORAssem;
                 // A static constructor runs when its type is first touched, by code this walk may not see
                 if (callable || reader.StringComparer.Equals(method.Name, ".cctor"))
                 {
@@ -129,15 +126,37 @@ sealed class CodeScanner
         return capabilities;
     }
 
+    // A nested type is as visible as the type around it. Each answer is kept, so that types nested deeply
+    // are not walked again from each one.
     bool IsVisible(TypeDefinitionHandle handle)
     {
-        var type = reader.GetTypeDefinition(handle);
-        return (type.Attributes & TypeAttributes.VisibilityMask) switch
+        var walked = new List<TypeDefinitionHandle>();
+        bool result;
+        while (!visible.TryGetValue(handle, out result))
         {
-            TypeAttributes.Public => true,
-            TypeAttributes.NestedPublic or TypeAttributes.NestedFamily or TypeAttributes.NestedFamORAssem => IsVisible(type.GetDeclaringType()),
-            _ => false
-        };
+            walked.Add(handle);
+            if (walked.Count > reader.TypeDefinitions.Count)
+            {
+                throw new BadImageFormatException("A type is nested inside itself.");
+            }
+
+            var type = reader.GetTypeDefinition(handle);
+            var access = type.Attributes & TypeAttributes.VisibilityMask;
+            if (access is not (TypeAttributes.NestedPublic or TypeAttributes.NestedFamily or TypeAttributes.NestedFamORAssem))
+            {
+                result = access == TypeAttributes.Public;
+                break;
+            }
+
+            handle = type.GetDeclaringType();
+        }
+
+        foreach (var type in walked)
+        {
+            visible[type] = result;
+        }
+
+        return result;
     }
 
     void Reach(MethodDefinitionHandle handle)
@@ -158,24 +177,26 @@ sealed class CodeScanner
 
     void MarkLive(TypeDefinitionHandle handle)
     {
-        if (!live.Add(handle))
+        while (live.Add(handle))
         {
-            return;
-        }
-
-        var type = reader.GetTypeDefinition(handle);
-        foreach (var methodHandle in type.GetMethods())
-        {
-            if ((reader.GetMethodDefinition(methodHandle).Attributes & MethodAttributes.Virtual) != 0)
+            var type = reader.GetTypeDefinition(handle);
+            foreach (var methodHandle in type.GetMethods())
             {
-                Reach(methodHandle);
+                if ((reader.GetMethodDefinition(methodHandle).Attributes & MethodAttributes.Virtual) != 0)
+                {
+                    Reach(methodHandle);
+                }
             }
-        }
 
-        // Virtual methods a live type inherits from a base in this assembly can be called on it too
-        if (type.BaseType.Kind == HandleKind.TypeDefinition)
-        {
-            MarkLive((TypeDefinitionHandle) type.BaseType);
+            // Virtual methods a live type inherits from a base in this assembly can be called on it too.
+            // Having no base, as an interface has none, is also told as a type definition: one that is nil.
+            if (type.BaseType.IsNil ||
+                type.BaseType.Kind != HandleKind.TypeDefinition)
+            {
+                return;
+            }
+
+            handle = (TypeDefinitionHandle) type.BaseType;
         }
     }
 
@@ -205,6 +226,11 @@ sealed class CodeScanner
                     break;
                 case OperandType.InlineSwitch:
                     var targets = code.ReadInt32();
+                    if (targets < 0 || targets > code.RemainingBytes / 4)
+                    {
+                        throw new BadImageFormatException("A switch has more targets than there is code, or fewer than none.");
+                    }
+
                     code.Offset += 4 * targets;
                     break;
                 default:
@@ -226,13 +252,16 @@ sealed class CodeScanner
 
     void Follow(EntityHandle handle)
     {
+        // A generic method with its type arguments given. What it names is always the method itself.
+        if (handle.Kind == HandleKind.MethodSpecification)
+        {
+            handle = reader.GetMethodSpecification((MethodSpecificationHandle) handle).Method;
+        }
+
         switch (handle.Kind)
         {
             case HandleKind.MethodDefinition:
                 Reach((MethodDefinitionHandle) handle);
-                break;
-            case HandleKind.MethodSpecification:
-                Follow(reader.GetMethodSpecification((MethodSpecificationHandle) handle).Method);
                 break;
             case HandleKind.TypeDefinition:
                 MarkLive((TypeDefinitionHandle) handle);
@@ -245,14 +274,10 @@ sealed class CodeScanner
 
     void FollowReference(MemberReference member)
     {
-        if (ParentName(reader, member.Parent, names) is not { } type)
+        var parent = ParentType(reader, member.Parent);
+        if (parent.Kind != HandleKind.TypeDefinition)
         {
-            return;
-        }
-
-        if (type.Length == 0 || type[0] != ownType)
-        {
-            if (CapabilityRules.Match(type, reader.GetString(member.Name)) is { } capability)
+            if (Match(reader, member) is { } capability)
             {
                 capabilities.Add(capability);
             }
@@ -262,13 +287,8 @@ sealed class CodeScanner
 
         // A member of a generic type defined here is named through the instantiation, not directly.
         // Every method of that name on the type is taken as reached.
-        if (!int.TryParse(type.AsSpan(1), out var row))
-        {
-            return;
-        }
-
         var memberName = reader.GetString(member.Name);
-        foreach (var methodHandle in reader.GetTypeDefinition(MetadataTokens.TypeDefinitionHandle(row)).GetMethods())
+        foreach (var methodHandle in reader.GetTypeDefinition((TypeDefinitionHandle) parent).GetMethods())
         {
             if (reader.StringComparer.Equals(reader.GetMethodDefinition(methodHandle).Name, memberName))
             {
@@ -313,19 +333,24 @@ sealed class CodeScanner
         }
     }
 
-    static string? ParentName(MetadataReader reader, EntityHandle parent, OwnTypeNames names)
+    static Capability? Match(MetadataReader reader, MemberReference member)
     {
         try
         {
-            return parent.Kind switch
+            var parent = ParentType(reader, member.Parent);
+            if (parent.Kind != HandleKind.TypeReference)
             {
-                HandleKind.TypeReference => names.GetTypeFromReference(reader, (TypeReferenceHandle) parent, 0),
-                HandleKind.TypeDefinition => names.GetTypeFromDefinition(reader, (TypeDefinitionHandle) parent, 0),
-                HandleKind.TypeSpecification => reader
-                    .GetTypeSpecification((TypeSpecificationHandle) parent)
-                    .DecodeSignature(names, null),
-                _ => null
-            };
+                return null;
+            }
+
+            var type = reader.GetTypeReference((TypeReferenceHandle) parent);
+            var name = reader.GetString(type.Name);
+            if (!type.Namespace.IsNil)
+            {
+                name = $"{reader.GetString(type.Namespace)}.{name}";
+            }
+
+            return CapabilityRules.Match(name, reader.GetString(member.Name));
         }
         catch (BadImageFormatException)
         {
@@ -334,56 +359,32 @@ sealed class CodeScanner
     }
 
     /// <summary>
-    /// Reduces a type signature to the type it is built on: the full name of a type from another
-    /// assembly, or a marker and row number for a type defined in this one.
+    /// The type a member belongs to. An instantiation of a generic type is a signature, which comes down
+    /// to the type it is built on. Nil when that is not a type with a name, such as an array.
     /// </summary>
-    sealed class OwnTypeNames : ISignatureTypeProvider<string, object?>
+    static EntityHandle ParentType(MetadataReader reader, EntityHandle parent)
     {
-        public string GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind)
+        if (parent.Kind != HandleKind.TypeSpecification)
         {
-            var reference = reader.GetTypeReference(handle);
-            var @namespace = reader.GetString(reference.Namespace);
-            var name = reader.GetString(reference.Name);
-            return @namespace.Length == 0 ? name : $"{@namespace}.{name}";
+            return parent;
         }
 
-        public string GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind) =>
-            $"{ownType}{MetadataTokens.GetRowNumber(handle)}";
-
-        public string GetTypeFromSpecification(MetadataReader reader, object? genericContext, TypeSpecificationHandle handle, byte rawTypeKind) =>
-            reader.GetTypeSpecification(handle).DecodeSignature(this, genericContext);
-
-        public string GetPrimitiveType(PrimitiveTypeCode typeCode) =>
-            typeCode.ToString();
-
-        public string GetGenericInstantiation(string genericType, System.Collections.Immutable.ImmutableArray<string> typeArguments) =>
-            genericType;
-
-        public string GetSZArrayType(string elementType) =>
-            $"{elementType}[]";
-
-        public string GetArrayType(string elementType, ArrayShape shape) =>
-            $"{elementType}[,]";
-
-        public string GetByReferenceType(string elementType) =>
-            elementType;
-
-        public string GetPointerType(string elementType) =>
-            elementType;
-
-        public string GetPinnedType(string elementType) =>
-            elementType;
-
-        public string GetModifiedType(string modifier, string unmodifiedType, bool isRequired) =>
-            unmodifiedType;
-
-        public string GetGenericMethodParameter(object? genericContext, int index) =>
-            $"!!{index}";
-
-        public string GetGenericTypeParameter(object? genericContext, int index) =>
-            $"!{index}";
-
-        public string GetFunctionPointerType(MethodSignature<string> signature) =>
-            "function pointer";
+        // SignatureDecoder calls itself for each layer of a signature, and an assembly says how many there are
+        var signature = reader.GetBlobReader(reader.GetTypeSpecification((TypeSpecificationHandle) parent).Signature);
+        while (true)
+        {
+            switch (signature.ReadSignatureTypeCode())
+            {
+                case SignatureTypeCode.GenericTypeInstance or SignatureTypeCode.ByReference or SignatureTypeCode.Pointer or SignatureTypeCode.Pinned:
+                    break;
+                case SignatureTypeCode.RequiredModifier or SignatureTypeCode.OptionalModifier:
+                    signature.ReadTypeHandle();
+                    break;
+                case SignatureTypeCode.TypeHandle:
+                    return signature.ReadTypeHandle();
+                default:
+                    return default;
+            }
+        }
     }
 }

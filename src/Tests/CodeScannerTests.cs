@@ -1,3 +1,6 @@
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+
 public class CodeScannerTests
 {
     static string Scan(byte[] assembly)
@@ -235,5 +238,117 @@ public class CodeScannerTests
                 }
                 """));
         await Assert.That(capabilities).IsEqualTo("");
+    }
+
+    // An interface has no base type, and neither has the type that holds a module's own members
+    [Test]
+    public async Task APublicInterfaceChangesNothing()
+    {
+        var capabilities = Scan(
+            """
+            using System.Diagnostics;
+            public interface IWidget
+            {
+                int Add(int left, int right);
+            }
+            static class Polyfill
+            {
+                public static void Run() => Process.Start("cmd");
+            }
+            """);
+        await Assert.That(capabilities).IsEqualTo("");
+    }
+
+    // The rest are assemblies made to stop them being read. Each once ended the process or never finished.
+
+    [Test]
+    [Arguments(1)]
+    [Arguments(3)]
+    public async Task TypesNestedInsideThemselves(int count)
+    {
+        var assembly = CraftedAssembly.Build(metadata =>
+        {
+            var types = Enumerable
+                .Range(0, count)
+                .Select(_ => CraftedAssembly.AddType(metadata, $"Type{_}", TypeAttributes.NestedPublic))
+                .ToList();
+            for (var index = 0; index < count; index++)
+            {
+                metadata.AddNestedType(types[index], types[(index + 1) % count]);
+            }
+        });
+        await Assert.That(Scan(assembly)).IsEqualTo("Network");
+    }
+
+    [Test]
+    public async Task TypesNestedDeeply()
+    {
+        var assembly = CraftedAssembly.Build(metadata =>
+        {
+            var outer = MetadataTokens.TypeDefinitionHandle(CraftedAssembly.WidgetRow);
+            for (var index = 0; index < 100_000; index++)
+            {
+                var inner = CraftedAssembly.AddType(metadata, "Inner", TypeAttributes.NestedPublic);
+                metadata.AddNestedType(inner, outer);
+                outer = inner;
+            }
+        });
+        await Assert.That(Scan(assembly)).IsEqualTo("");
+    }
+
+    [Test]
+    public async Task TypesDerivedDeeply()
+    {
+        var assembly = CraftedAssembly.Build(metadata =>
+        {
+            const int count = 100_000;
+            for (var index = 1; index < count; index++)
+            {
+                CraftedAssembly.AddType(metadata, "Derived", TypeAttributes.Public, MetadataTokens.TypeDefinitionHandle(CraftedAssembly.WidgetRow + index + 1));
+            }
+
+            CraftedAssembly.AddType(metadata, "Base", TypeAttributes.Public);
+        });
+        await Assert.That(Scan(assembly)).IsEqualTo("");
+    }
+
+    // A switch says how many targets follow it. Fewer than none leads back to what was already read.
+    [Test]
+    [Arguments(-2)]
+    [Arguments(int.MinValue)]
+    [Arguments(int.MaxValue)]
+    public async Task ASwitchThatLeadsNowhere(int targets)
+    {
+        var assembly = CraftedAssembly.Build(
+            _ =>
+            {
+            },
+            _ => [0, 0, 0, (byte) ILOpCode.Switch, .. BitConverter.GetBytes(targets)]);
+        await Assert.That(Scan(assembly)).IsEqualTo("Network");
+    }
+
+    [Test]
+    public async Task ASignatureThatNamesItself()
+    {
+        const byte optionalModifier = 0x1F;
+        const byte firstTypeSpecification = (1 << 2) | 2;
+        var assembly = CraftedAssembly.Build(
+            _ =>
+            {
+            },
+            _ => CraftedAssembly.CallThrough(_, [optionalModifier, firstTypeSpecification, (byte) SignatureTypeCode.Int32]));
+        await Assert.That(Scan(assembly)).IsEqualTo("");
+    }
+
+    [Test]
+    public async Task ASignatureOfManyLayers()
+    {
+        var layers = Enumerable.Repeat((byte) SignatureTypeCode.Pointer, 200_000);
+        var assembly = CraftedAssembly.Build(
+            _ =>
+            {
+            },
+            _ => CraftedAssembly.CallThrough(_, [.. layers, (byte) SignatureTypeCode.Int32]));
+        await Assert.That(Scan(assembly)).IsEqualTo("");
     }
 }

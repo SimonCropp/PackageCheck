@@ -123,8 +123,9 @@ static class SnapshotDiff
                 continue;
             }
 
-            if (Answer(line) is not { } before ||
-                !added.Any(_ => Answer(_)?.Label == before.Label))
+            var label = Answer(line)?.Label;
+            if (label == null ||
+                added.All(_ => Answer(_)?.Label != label))
             {
                 return false;
             }

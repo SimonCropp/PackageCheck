@@ -19,8 +19,9 @@ static class AssemblyInspector
 {
     static readonly Guid sourceLinkKind = new("CC110556-A091-4D38-9FEC-25AB9A351A6A");
 
-    static readonly HashSet<string> obfuscatorMarkers = new(StringComparer.Ordinal)
-    {
+    static readonly HashSet<string> obfuscatorMarkers =
+    [
+        with(StringComparer.Ordinal),
         "ConfusedByAttribute",
         "DotfuscatorAttribute",
         "ObfuscatedByGoliath",
@@ -33,7 +34,7 @@ static class AssemblyInspector
         "ObfuscatedByAgileDotNetAttribute",
         "ObfuscatedByCliSecureAttribute",
         "ProcessedByXenocode"
-    };
+    ];
 
     /// <summary>
     /// Returns null when the stream is not a managed assembly.

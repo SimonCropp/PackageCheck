@@ -37,7 +37,7 @@ class FakeOwnerSearch :
     /// <summary>
     /// Everything that was asked, in the order it was asked.
     /// </summary>
-    public System.Collections.Concurrent.ConcurrentQueue<string> Asked { get; } = new();
+    public ConcurrentQueue<string> Asked { get; } = new();
 
     public Task<PackageListing?> FindListing(string id, Cancel cancel = default)
     {

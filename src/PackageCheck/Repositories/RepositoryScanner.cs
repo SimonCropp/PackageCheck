@@ -39,8 +39,9 @@ public record RepositoryPackages(string Directory, string Name, IReadOnlyList<Us
 /// </summary>
 public static partial class RepositoryScanner
 {
-    static readonly HashSet<string> skippedDirectories = new(StringComparer.OrdinalIgnoreCase)
-    {
+    static readonly HashSet<string> skippedDirectories =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         ".git",
         ".vs",
         ".idea",
@@ -51,7 +52,7 @@ public static partial class RepositoryScanner
         "nugets",
         "artifacts",
         "TestResults"
-    };
+    ];
 
     // Where NuGet once unpacked everything a solution used, and where a JavaScript repository keeps its own
     // projects. Only the second is looked into, and only for what npm has to do with.
@@ -66,8 +67,8 @@ public static partial class RepositoryScanner
         AllowTrailingCommas = true
     };
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"\$\((\w+)\)")]
-    private static partial System.Text.RegularExpressions.Regex PropertyReference();
+    [GeneratedRegex(@"\$\((\w+)\)")]
+    private static partial Regex PropertyReference();
 
     /// <summary>
     /// Each path is a repository, or a directory whose children are repositories. A path that is neither
@@ -190,12 +191,13 @@ public static partial class RepositoryScanner
         return new(
             directory,
             Path.GetFileName(directory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)),
-            packages
-                .Values
-                .OrderBy(_ => _.Id, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(_ => NuGetVersion.Parse(_.Version))
-                .Concat(fromNpm.Packages)
-                .ToList(),
+            [
+                .. packages
+                    .Values
+                    .OrderBy(_ => _.Id, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(_ => NuGetVersion.Parse(_.Version)),
+                .. fromNpm.Packages
+            ],
             unresolved.ToList())
         {
             Notes = fromNpm.Notes

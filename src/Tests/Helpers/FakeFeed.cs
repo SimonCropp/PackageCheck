@@ -33,7 +33,7 @@ class FakeFeed :
     /// <summary>
     /// Every package that was asked for, whether or not there was one to give.
     /// </summary>
-    public System.Collections.Concurrent.ConcurrentQueue<string> Opened { get; } = new();
+    public ConcurrentQueue<string> Opened { get; } = new();
 
     public Task<Stream?> OpenPackage(string id, string version, Cancel cancel = default)
     {
@@ -100,7 +100,7 @@ class FakeFeed :
     /// <summary>
     /// Every package whose owners were asked for.
     /// </summary>
-    public System.Collections.Concurrent.ConcurrentQueue<string> OwnersAsked { get; } = new();
+    public ConcurrentQueue<string> OwnersAsked { get; } = new();
 
     /// <summary>
     /// When set, asking who owns a package fails with this.

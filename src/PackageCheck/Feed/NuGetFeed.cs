@@ -88,7 +88,7 @@ public sealed class NuGetFeed :
             return null;
         }
 
-        var reasons = deprecation.Reasons == null ? "" : string.Join(", ", deprecation.Reasons.Order(StringComparer.Ordinal));
+        var reasons = string.Join(", ", deprecation.Reasons.Order(StringComparer.Ordinal));
         if (reasons.Length == 0)
         {
             reasons = "no reason given";
@@ -180,7 +180,7 @@ public sealed class NuGetFeed :
     }
 
     static string? RepositoryIn(Stream nuspec) =>
-        RepositoryUrl.Normalize(new NuspecReader(nuspec).GetRepositoryMetadata()?.Url);
+        RepositoryUrl.Normalize(new NuspecReader(nuspec).GetRepositoryMetadata().Url);
 
     public async Task<Stream?> OpenPackage(string id, string version, Cancel cancel = default)
     {

@@ -146,7 +146,7 @@ public static class PackageInspector
         var traced = await AddSymbols(runtime.Count > 0 ? runtime : tools, reader, files, openSymbols, cancel);
 
         var repository = nuspec.GetRepositoryMetadata();
-        var commit = NullIfEmpty(repository?.Commit);
+        var commit = NullIfEmpty(repository.Commit);
         var (authorSigner, repositorySigned, owners) = await ReadSignature(reader, cancel);
 
         return new()
@@ -154,7 +154,7 @@ public static class PackageInspector
             Id = identity.Id,
             Version = identity.Version.ToNormalizedString(),
             License = LicenseOf(nuspec),
-            Repository = NormalizeRepository(repository?.Url),
+            Repository = NormalizeRepository(repository.Url),
             Commit = commit,
             PackageTypes = packageTypes,
             Dependencies = nuspec
@@ -259,9 +259,12 @@ public static class PackageInspector
         var hooks = new HashSet<string>(StringComparer.Ordinal);
         var actions = new HashSet<string>(StringComparer.Ordinal);
         ScanBuildActions(document, hooks, actions);
-        var inert = document.Root is { } root &&
-                    root.Name.LocalName == "Project" &&
-                    root.Attributes().All(_ => inertProjectAttributes.Contains(_.Name.LocalName)) &&
+        var inert = document.Root is
+                    {
+                        Name.LocalName: "Project"
+                    } root &&
+                    root.Attributes()
+                        .All(_ => inertProjectAttributes.Contains(_.Name.LocalName)) &&
                     root.Elements().All(IsNoticeTarget);
         return new(inert, document.Descendants().Any(_ => _.Name.LocalName == "Import"), hooks, actions);
     }

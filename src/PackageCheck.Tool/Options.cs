@@ -219,10 +219,7 @@ record Options
     static bool IsReportId(string value)
     {
         var parts = value.Split('-');
-        return parts.Length == 3 &&
-               parts[0] == "MAL" &&
-               parts[1].Length > 0 &&
-               parts[2].Length > 0 &&
+        return parts is ["MAL", {Length: > 0}, {Length: > 0}] &&
                parts[1].All(char.IsAsciiDigit) &&
                parts[2].All(char.IsAsciiDigit);
     }

@@ -32,15 +32,15 @@ enum NpmSpecKind
 partial record NpmSpec(NpmSpecKind Kind, string Id, string Value)
 {
     // "acme/widget", which npm takes to be on GitHub
-    [System.Text.RegularExpressions.GeneratedRegex(@"^[\w-][\w.-]*/[\w.-]+(#.*)?$")]
-    private static partial System.Text.RegularExpressions.Regex GitHubShorthand();
+    [GeneratedRegex(@"^[\w-][\w.-]*/[\w.-]+(#.*)?$")]
+    private static partial Regex GitHubShorthand();
 
-    [System.Text.RegularExpressions.GeneratedRegex("://[^/@]*@")]
-    private static partial System.Text.RegularExpressions.Regex Credentials();
+    [GeneratedRegex("://[^/@]*@")]
+    private static partial Regex Credentials();
 
     // What git takes for an address over ssh, less the account: github.com:acme/widget. A port is not a path.
-    [System.Text.RegularExpressions.GeneratedRegex(@"^([\w-]+(?:\.[\w-]+)+):(?!/|\d+(?:/|$))(.+)$")]
-    private static partial System.Text.RegularExpressions.Regex HostAndPath();
+    [GeneratedRegex(@"^([\w-]+(?:\.[\w-]+)+):(?!/|\d+(?:/|$))(.+)$")]
+    private static partial Regex HostAndPath();
 
     static readonly string[] archives = [".tgz", ".tar.gz", ".tar"];
 
