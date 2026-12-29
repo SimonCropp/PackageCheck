@@ -29,6 +29,7 @@
     },
     Npm: {
       TrustedPublisher: null,
+      Publisher: acme,
       Provenance: null,
       ProvenanceMissing: false,
       OutsideDependencies: null,
@@ -68,6 +69,7 @@
     },
     Npm: {
       TrustedPublisher: GitHub Actions,
+      Publisher: null,
       Provenance: {
         Repository: https://github.com/acme/widget,
         Commit: 0123456789abcdef0123456789abcdef01234567,

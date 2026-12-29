@@ -92,6 +92,60 @@ public class NpmRulesTests
             });
     }
 
+    // A package that splits off a part for each platform has them published by whoever published it before. An
+    // owner added in the same release had no part in that, and nothing else is let off.
+    [Test]
+    public async Task YoungDependencyFromAnOwner()
+    {
+        var before = Facts("1.0.0");
+        var ownerAdded = Facts("1.0.1") with
+        {
+            Owners = ["acme", "newcomer"]
+        };
+        var fromOwner = new NewDependency("widget-win32", true, released.AddDays(-2))
+        {
+            FromOwner = true
+        };
+        var fromAnother = new NewDependency("widget-linux", true, released.AddDays(-2));
+
+        static string Describe(ReleaseCheck check) =>
+            $"{check.Verdict}: {string.Join(", ", check.Findings.Select(_ => _.Rule))}";
+
+        await Verify(
+            new
+            {
+                ownerAdded = Describe(Evaluate(before, ownerAdded, fromOwner)),
+                ownerAddedAndOneFromAnother = Describe(Evaluate(before, ownerAdded, fromOwner, fromAnother)),
+                ownerAddedAndItRunsOnInstalling = Describe(Evaluate(before, ownerAdded, fromOwner with
+                {
+                    Code = new([BuildHook.PostInstall], [], [])
+                })),
+                ownerAddedAndInstallScript = Describe(Evaluate(
+                    before,
+                    ownerAdded with
+                    {
+                        BuildHooks = [BuildHook.PostInstall]
+                    },
+                    fromOwner)),
+                ownerReplaced = Describe(Evaluate(
+                    before,
+                    ownerAdded with
+                    {
+                        Owners = ["newcomer"]
+                    },
+                    fromOwner)),
+                repositoryChanged = Describe(Evaluate(
+                    before,
+                    ownerAdded with
+                    {
+                        Repository = "https://github.com/newcomer/widget"
+                    },
+                    fromOwner)),
+                aroundTheTrustedPublisher = Describe(Evaluate(Facts("1.0.0", trusted), Facts("1.0.1"), fromOwner)),
+                nothingElse = Describe(Evaluate(before, Facts("1.0.1"), fromOwner))
+            });
+    }
+
     // The names npm would not have now are still there, and nothing reserves the start of one
     [Test]
     public async Task NamesThatClaimNothing()

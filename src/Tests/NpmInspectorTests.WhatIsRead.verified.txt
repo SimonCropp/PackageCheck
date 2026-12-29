@@ -37,6 +37,7 @@
   },
   Npm: {
     TrustedPublisher: null,
+    Publisher: null,
     Provenance: null,
     ProvenanceMissing: false,
     OutsideDependencies: [

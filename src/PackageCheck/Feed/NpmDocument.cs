@@ -22,6 +22,11 @@ record NpmManifest(string Id, string Version)
 
     public string? TrustedPublisher { get; init; }
 
+    /// <summary>
+    /// The account that published the version. Null when a trusted publisher did.
+    /// </summary>
+    public string? Publisher { get; init; }
+
     public bool HasProvenance { get; init; }
 
     public NpmDependencies Dependencies { get; init; } = NpmDependencies.None;
@@ -141,6 +146,7 @@ record NpmDocument(string Id)
             Commit = ReadCommit(root),
             Owners = Accounts(root),
             TrustedPublisher = ReadTrustedPublisher(root),
+            Publisher = ReadPublisher(root),
             HasProvenance = dist is { } published &&
                             Json.Object(published, "attestations") is { } attestations &&
                             Json.Object(attestations, "provenance") != null,
@@ -169,6 +175,17 @@ record NpmDocument(string Id)
             { } other => PlainText.OneLine(other) ?? "not named",
             null => "not named"
         };
+    }
+
+    static string? ReadPublisher(JsonElement root)
+    {
+        if (Json.Object(root, "_npmUser") is not { } user ||
+            Json.Object(user, "trustedPublisher") != null)
+        {
+            return null;
+        }
+
+        return Json.Text(user, "name");
     }
 
     static string? ReadCommit(JsonElement root)

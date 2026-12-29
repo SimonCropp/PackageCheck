@@ -62,6 +62,59 @@ public class NpmCheckerTests
             });
     }
 
+    // An owner is added in the release that takes on a package made days before. Who published that package is
+    // what tells a part split off from something the new owner brought along.
+    [Test]
+    public async Task AnOwnerAndAYoungDependency()
+    {
+        static async Task<string> Release(params NpmRelease[] releases)
+        {
+            var npm = new FakeNpm()
+                .Add(
+                    "widget",
+                    new NpmRelease("1.0.0", now.AddDays(-90)),
+                    new NpmRelease("1.0.1", now.AddDays(-30))
+                    {
+                        Owners = ["acme", "newcomer"],
+                        PackageJson = DependsOn("widget-win32", "1.0.1")
+                    })
+                .Add("widget-win32", releases);
+            return Describe(await Check(npm, null, new("widget", "1.0.1")));
+        }
+
+        // The first owner of each is the account that published it
+        var split = new NpmRelease("1.0.1", now.AddDays(-32));
+        await Verify(
+            new
+            {
+                byAnOwner = await Release(split with
+                {
+                    Owners = ["acme", "newcomer"]
+                }),
+                byTheNewOwner = await Release(split with
+                {
+                    Owners = ["newcomer"]
+                }),
+                byAnotherThatListsAnOwner = await Release(split with
+                {
+                    Owners = ["mallory", "acme"]
+                }),
+                byAnotherSinceTheFirstVersion = await Release(
+                    split with
+                    {
+                        Version = "1.0.0"
+                    },
+                    split with
+                    {
+                        Owners = ["mallory"]
+                    }),
+                byABuildService = await Release(split with
+                {
+                    TrustedPublisher = "github"
+                })
+            });
+    }
+
     // One that comes from somewhere else has the same name and version as something on npm and may be nothing
     // like it, unless the file is the same file
     [Test]

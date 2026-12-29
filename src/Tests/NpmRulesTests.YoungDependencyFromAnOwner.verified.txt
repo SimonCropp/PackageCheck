@@ -1,0 +1,10 @@
+﻿{
+  ownerAdded: Hold: PC101, PC131,
+  ownerAddedAndOneFromAnother: Block: PC101, PC131, PC131, PC190,
+  ownerAddedAndItRunsOnInstalling: Block: PC101, PC133, PC131, PC190,
+  ownerAddedAndInstallScript: Block: PC101, PC111, PC131, PC190,
+  ownerReplaced: Block: PC102, PC131, PC190,
+  repositoryChanged: Block: PC101, PC142, PC131, PC190,
+  aroundTheTrustedPublisher: Block: PC143, PC131, PC190,
+  nothingElse: Hold: PC131
+}

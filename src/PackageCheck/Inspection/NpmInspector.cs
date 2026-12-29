@@ -66,6 +66,7 @@ static class NpmInspector
             Npm = new()
             {
                 TrustedPublisher = manifest.TrustedPublisher,
+                Publisher = manifest.Publisher,
                 Provenance = provenance,
                 ProvenanceMissing = manifest.HasProvenance && provenance == null,
                 OutsideDependencies = dependencies.Outside,

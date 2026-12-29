@@ -116,6 +116,11 @@ public record NpmFacts
     public string? TrustedPublisher { get; init; }
 
     /// <summary>
+    /// The account that published the version. Null when a trusted publisher did.
+    /// </summary>
+    public string? Publisher { get; init; }
+
+    /// <summary>
     /// The signed statement of what the version was built from. Null when it was published without one.
     /// </summary>
     public NpmProvenance? Provenance { get; init; }

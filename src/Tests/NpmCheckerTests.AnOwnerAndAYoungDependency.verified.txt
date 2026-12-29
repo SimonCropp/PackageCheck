@@ -1,0 +1,7 @@
+﻿{
+  byAnOwner: Hold, Declared, Active, None: PC101 owner added since 1.0.0: newcomer; PC131 new dependency widget-win32 first appeared less than 30 days before this release,
+  byTheNewOwner: Block, Declared, Active, None: PC101 owner added since 1.0.0: newcomer; PC131 new dependency widget-win32 first appeared less than 30 days before this release; PC190 who publishes the package and what its code can do both changed in this one release,
+  byAnotherThatListsAnOwner: Block, Declared, Active, None: PC101 owner added since 1.0.0: newcomer; PC131 new dependency widget-win32 first appeared less than 30 days before this release; PC190 who publishes the package and what its code can do both changed in this one release,
+  byAnotherSinceTheFirstVersion: Block, Declared, Active, None: PC101 owner added since 1.0.0: newcomer; PC131 new dependency widget-win32 first appeared less than 30 days before this release; PC190 who publishes the package and what its code can do both changed in this one release,
+  byABuildService: Block, Declared, Active, None: PC101 owner added since 1.0.0: newcomer; PC131 new dependency widget-win32 first appeared less than 30 days before this release; PC190 who publishes the package and what its code can do both changed in this one release
+}

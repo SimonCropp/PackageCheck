@@ -4,6 +4,6 @@ https://registry.npmjs.org/@acme/Widget/-/Widget-1.0.0.tgz
 https://registry.npmjs.org/lost/-/lost-1.0.0.tgz,
   second: https://registry.npmjs.org/lost/-/lost-1.0.0.tgz,
   files: [
-    facts-npm-1/@acme%002f!widget@1.0.0.json
+    facts-npm-2/@acme%002f!widget@1.0.0.json
   ]
 }

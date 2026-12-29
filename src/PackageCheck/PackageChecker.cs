@@ -458,12 +458,19 @@ public class PackageChecker(
                 new(dependency, versions.Count > 0, versions.Min(_ => _.Published))
                 {
                     Code = code,
-                    Unread = unread
+                    Unread = unread,
+                    FromOwner = !unread && installed.Count > 0 && installed.All(_ => PublishedByOwner(_, previous))
                 });
         }
 
         return result;
     }
+
+    // Goes by who published it and not by who owns it: a list of owners says nothing of who put the code there.
+    // nuget.org does not say who published a version.
+    static bool PublishedByOwner(PackageFacts dependency, PackageFacts previous) =>
+        dependency.Npm?.Publisher is { } publisher &&
+        previous.Owners.Contains(publisher, StringComparer.OrdinalIgnoreCase);
 
     // What installing the first gives of the second. One that is listed as malicious is not fetched: that it is
     // listed is a finding already.

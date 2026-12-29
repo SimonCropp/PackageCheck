@@ -11,6 +11,12 @@ record NewDependency(string Id, bool OnFeed, DateTimeOffset? FirstPublished)
     /// True when it is on the feed and could not be read.
     /// </summary>
     public bool Unread { get; init; }
+
+    /// <summary>
+    /// True when what comes with the package was published by an account that owned the package at the version
+    /// before.
+    /// </summary>
+    public bool FromOwner { get; init; }
 }
 
 /// <param name="Root">
@@ -138,6 +144,7 @@ static class ReleaseRules
         var findings = new List<Finding>();
         var blocked = false;
         var publisherChanged = false;
+        var ownerAdded = false;
         var executionChanged = false;
 
         void Hold(string rule, string message) =>
@@ -293,13 +300,14 @@ static class ReleaseRules
             var removed = previous.Owners.Except(facts.Owners, StringComparer.OrdinalIgnoreCase).ToList();
             if (added.Count > 0)
             {
-                publisherChanged = true;
                 if (removed.Count == previous.Owners.Count)
                 {
+                    publisherChanged = true;
                     Hold("PC102", $"every owner replaced {since}: was {Join(previous.Owners)}, now {Join(facts.Owners)}");
                 }
                 else
                 {
+                    ownerAdded = true;
                     // An account that already publishes with these owners is the usual way a project
                     // takes on a maintainer. It is said and decides nothing: an account that was taken
                     // over can be added to everything its victim owns in one go.
@@ -406,7 +414,7 @@ static class ReleaseRules
             Hold("PC123", $"code is obfuscated, and was not in {previous.Version}");
         }
 
-        var young = new List<string>();
+        var young = new List<NewDependency>();
         foreach (var dependency in input.NewDependencies.OrderBy(_ => _.Id, StringComparer.OrdinalIgnoreCase))
         {
             var code = dependency.Code;
@@ -436,7 +444,7 @@ static class ReleaseRules
                      dependency.FirstPublished is { } first &&
                      published - first < youngDependency)
             {
-                young.Add(dependency.Id);
+                young.Add(dependency);
             }
             else if (dependency.Unread)
             {
@@ -448,22 +456,17 @@ static class ReleaseRules
             }
         }
 
-        if (young.Count > 0)
-        {
-            executionChanged = true;
-        }
-
         // An npm package with native code has a package of its own for each platform, and they arrive
         // twenty at a time. What they depend on is all named in the snapshot.
         if (input.Ecosystem == Ecosystem.Npm && young.Count > 3)
         {
-            Hold("PC131", $"new dependencies first appeared less than 30 days before this release: {Join(young.Take(3))} and {young.Count - 3} more");
+            Hold("PC131", $"new dependencies first appeared less than 30 days before this release: {Join(young.Take(3).Select(_ => _.Id))} and {young.Count - 3} more");
         }
         else
         {
-            foreach (var id in young)
+            foreach (var dependency in young)
             {
-                Hold("PC131", $"new dependency {id} first appeared less than 30 days before this release");
+                Hold("PC131", $"new dependency {dependency.Id} first appeared less than 30 days before this release");
             }
         }
 
@@ -488,7 +491,11 @@ static class ReleaseRules
             Note("PC161", "first release in more than two years");
         }
 
-        if (publisherChanged && executionChanged)
+        // An added owner had no part in a dependency that one of the earlier owners published, and that owner
+        // could have put the same code in the package itself. Any other change of publisher may mean that the
+        // earlier owner's account is no longer in the right hands.
+        var suspect = young.Any(_ => publisherChanged || !_.FromOwner);
+        if ((publisherChanged || ownerAdded) && (executionChanged || suspect))
         {
             blocked = true;
             Hold("PC190", "who publishes the package and what its code can do both changed in this one release");
