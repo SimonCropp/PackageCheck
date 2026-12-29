@@ -406,6 +406,17 @@ The advisories nuget.org lists against the version in use (PC401), and the first
 A version on the malware list is `Critical` whatever nuget.org says of it, with a link to each report (PC404).
 
 
+## Why downloads are not used
+
+nuget.org shows how many times a package has been downloaded. PackageCheck neither judges that number nor records it.
+
+ * It can be faked. The number is [worked out from request logs](https://devblogs.microsoft.com/dotnet/revised-download-counts-and-package-statistics/), and anyone can request a package file, as often as they like and without an account. ReversingLabs found [a script written to do that](https://www.reversinglabs.com/blog/inside-the-nuget-hackers-toolset), which changes its user agent and IP address as it goes. Of the 14 million downloads shown for [a package imitating Braintree](https://socket.dev/blog/braintree-nuget-typosquat-skims-credit-cards), about 11 million were of 120 empty versions published on one day, and about 334 were of the malicious ones.
+ * An honest number says little. It counts requests, not people or projects: a build server that keeps no package cache adds to it on every run.
+ * A high number clears nothing. Moq had hundreds of millions of downloads when it shipped [the incident below](#the-one-incident-that-can-still-be-downloaded).
+ * A low number condemns nothing. Every package starts at zero, and plenty of good ones have few users. A package new to a repository is already a new section in the snapshot, which fails the build until someone accepts it.
+ * It changes every day. In the snapshot it would be a difference on every run, and none of those would mean that the package had changed.
+
+
 ## How the rules were tested
 
 Numbers from December 2026. `packagecheck --history` repeats the first of these on any set of repositories.
