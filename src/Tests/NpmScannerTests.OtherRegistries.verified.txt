@@ -1,0 +1,8 @@
+﻿{
+  asked:
+@corp/secret 1.0.1 from https://npm.example.com
+widget 1.4.2 from https://npm.example.com, sha512-d2lkZ2V0,
+  transitive:
+@corp/secret 1.0.1 from https://npm.example.com
+widget 1.4.2 from https://npm.example.com, sha512-d2lkZ2V0
+}

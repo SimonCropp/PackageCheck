@@ -6,38 +6,52 @@ record Options
         """
         packagecheck [directories] [options]
 
-        Measures the NuGet packages each repository uses and compares the result with the
-        snapshot committed in that repository (packagecheck.verified.md).
+        Measures the NuGet and npm packages each repository uses and compares the result with
+        the snapshot committed in that repository (packagecheck.verified.md).
 
         directories          Repositories, or directories that hold repositories.
-                             Defaults to the current directory.
+                             Default: the current directory.
 
         --accept             Write the result as the verified snapshot.
+                             Default: off. The verified snapshot is left as it is, and a result that
+                             differs is written beside it.
         --strict             Fail on every difference from the snapshot. Without it, a run whose
                              only difference is a finding that has gone away says so and passes.
+                             Default: off.
         --snapshot <file>    Keep one snapshot for all the repositories in <file>, and none
                              in the repositories themselves. The name must contain '.verified.'.
-        --transitive         Include packages that restored projects pulled in as dependencies
-                             (read from obj/project.assets.json).
+                             Default: a snapshot in each repository, packagecheck.verified.md.
+        --transitive         Include packages that came in as dependencies: of restored projects
+                             (read from obj/project.assets.json), and in npm lock files.
+                             Default: off. Only the packages a repository asks for by name are measured.
         --cooldown <days>    Fail when a version in use was published fewer than <days> days ago.
+                             Default: none. A version can be of any age.
         --history <count>    Back-test: check the last <count> releases of each package, each against
                              the release before it, and report how often each release rule fires.
                              Reads and writes no snapshot. Packages over 25 MB are skipped.
+                             Default: off. The versions in use are measured and compared with the snapshot.
         --no-github          Do not ask GitHub about the source repositories packages name.
-        --no-malware-list    Do not look packages up in the OpenSSF list of malicious packages.
-                             A package on the list is then downloaded and read like any other.
+                             Default: off. GitHub is asked.
+        --no-malware-list    Do not look packages up in the OpenSSF lists of malicious packages.
+                             A package on a list is then downloaded and read like any other.
+                             Default: off. Every package is looked up.
         --ignore-malware-report <id>
-                             Set aside one report in that list, such as MAL-2024-11505, for a package
+                             Set aside one report in those lists, such as MAL-2024-11505, for a package
                              that has been looked at and judged wrongly listed. The package is then
                              downloaded and read like any other, and the snapshot records that the
                              report was set aside. Can be given more than once.
-        --no-malware-owners  Do not ask nuget.org who owns the packages on that list. A package that
-                             shares an owner with one of them is then not held for it.
-        --no-owner-search    Do not ask nuget.org's search who owns what. A package is then not held
-                             for an id that starts with someone else's package, and an added owner
-                             is named without saying what else that account owns.
+                             Default: none. Every report counts.
+        --no-malware-owners  Do not ask nuget.org and npm who owns the packages on those lists. A package
+                             that shares an owner with one of them is then not held for it.
+                             Default: off. Both are asked.
+        --no-owner-search    Do not ask the searches of nuget.org and npm who owns what. A package is then
+                             not held for an id that starts with someone else's package, and an added
+                             owner is named without saying what else that account owns.
+                             Default: off. Both are asked.
         --no-cache           Read every package again, ignoring what was kept from earlier runs.
+                             Default: off. What was kept in ~/.packagecheck is used, and added to.
         --verbose            List every package, not only those that need attention.
+                             Default: off. Only those that need attention are listed.
         --help               Show this text.
 
         Exit code: 0 when every snapshot matches, or differs only by findings that have gone away,
@@ -47,17 +61,25 @@ record Options
         GitHub is asked with the token in GITHUB_TOKEN or GH_TOKEN, or failing those the one the
         GitHub CLI is signed in with. Without a token GitHub allows 60 requests an hour.
 
-        The list of malicious packages is downloaded whole from osv.dev and searched on this
-        machine, so which packages are in use is not sent anywhere. A package on the list is
-        reported without being downloaded, and fails every run while it is in use: --accept
-        records it in the snapshot and does not make it pass.
+        npm packages are read from package.json and the lock file beside or above it: of npm, pnpm,
+        yarn or bun. Without a lock file only an exact version is measured, and what was left out
+        is printed.
 
-        nuget.org is asked who owns the listed packages it still has, and a package in use that
-        shares an owner with one of them is held. Only listed packages are asked about.
+        The lists of malicious packages are downloaded whole from osv.dev and searched on this
+        machine, so which packages are in use is not sent anywhere. The one for npm is over 200 MB
+        the first time, after which only what changed is fetched. A list is not fetched when nothing
+        in use comes from its registry. A package on a list is reported without being downloaded,
+        and fails every run while it is in use: --accept records it in the snapshot and does not
+        make it pass.
+
+        nuget.org is asked who owns the listed packages it still has. npm is asked what each owner
+        of an npm package in use owns, its list being too long to ask about. A package in use that
+        shares an owner with a listed one is held.
 
         nuget.org's search is asked about each package an id in use starts with (Acme.Widget, for
-        Acme.Widget.Extras), and about each account added as an owner of a package in use. Those
-        ids and account names are sent to nuget.org, which already serves the packages.
+        Acme.Widget.Extras), and about each account added as an owner of a package in use. npm's is
+        asked about the accounts alone. The ids and account names go to the registry that already
+        serves the packages.
         """;
 
     public IReadOnlyList<string> Paths { get; init; } = [];

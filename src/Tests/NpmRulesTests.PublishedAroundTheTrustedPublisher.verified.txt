@@ -1,0 +1,21 @@
+﻿{
+  Verdict: Block,
+  ComparedWith: 1.14.0,
+  Findings: [
+    {
+      Rule: PC143,
+      Message: no longer published by its trusted publisher since 1.14.0: was GitHub Actions, now an account,
+      IsNote: false
+    },
+    {
+      Rule: PC131,
+      Message: new dependency plain-widget first appeared less than 30 days before this release,
+      IsNote: false
+    },
+    {
+      Rule: PC190,
+      Message: who publishes the package and what its code can do both changed in this one release,
+      IsNote: false
+    }
+  ]
+}

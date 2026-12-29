@@ -19,7 +19,8 @@ public enum IntegrityLevel
     Unknown,
     None,
     Declared,
-    SourceLinked
+    SourceLinked,
+    Attested
 }
 
 /// <summary>
@@ -92,6 +93,8 @@ public record PackageMeasure(
     Stewardship Stewardship,
     Exposure Exposure)
 {
+    public Ecosystem Ecosystem { get; init; }
+
     public PackageFacts? Facts { get; init; }
 
     public DateTimeOffset? Published { get; init; }
@@ -105,6 +108,12 @@ public record Advisory(string Url, ExposureLevel Severity);
 public record VersionInfo(string Version, DateTimeOffset? Published, bool Listed)
 {
     public string? Deprecation { get; init; }
+
+    /// <summary>
+    /// The version the publisher says is the current one, where the feed lets them say. When no version
+    /// is marked, the highest one stands in for it.
+    /// </summary>
+    public bool IsLatest { get; init; }
 
     public IReadOnlyList<Advisory> Advisories { get; init; } = [];
 }

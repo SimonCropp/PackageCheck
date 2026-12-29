@@ -79,9 +79,53 @@ static class CapabilityRules
         return null;
     }
 
-    public static string Describe(Capability capability) =>
+    /// <summary>
+    /// What code that runs without the package being used is called: while a project builds, or as npm
+    /// installs it.
+    /// </summary>
+    public static string BuildTime(Ecosystem ecosystem)
+    {
+        if (ecosystem == Ecosystem.Npm)
+        {
+            return "install-time code";
+        }
+
+        return "build-time code";
+    }
+
+    /// <summary>
+    /// What starts that code.
+    /// </summary>
+    public static string BuildFiles(Ecosystem ecosystem)
+    {
+        if (ecosystem == Ecosystem.Npm)
+        {
+            return "install commands";
+        }
+
+        return "build files";
+    }
+
+    /// <summary>
+    /// That code itself.
+    /// </summary>
+    public static string Tools(Ecosystem ecosystem)
+    {
+        if (ecosystem == Ecosystem.Npm)
+        {
+            return "install scripts";
+        }
+
+        return "tools and build code";
+    }
+
+    public static string Describe(Capability capability, Ecosystem ecosystem = Ecosystem.NuGet) =>
         capability switch
         {
+            // JavaScript has no assemblies. What stands out is loading something whose name is not
+            // written anywhere it can be read.
+            Capability.AssemblyLoading when ecosystem == Ecosystem.Npm => "load modules by names worked out at run time",
+            Capability.CodeGeneration when ecosystem == Ecosystem.Npm => "run code it makes out of text",
             Capability.Network => "use the network",
             Capability.Processes => "start processes",
             Capability.AssemblyLoading => "load assemblies",

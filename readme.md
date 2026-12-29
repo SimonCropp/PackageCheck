@@ -1,13 +1,13 @@
 # PackageCheck
 
-Measures the NuGet packages a repository uses and snapshots the result, so a package whose measure changes shows up as a diff in a pull request or a failed scheduled run.
+Measures the NuGet and npm packages a repository uses and snapshots the result, so a package whose measure changes shows up as a diff in a pull request or a failed scheduled run.
 
 There is no score. A single number hides which of several unrelated things went wrong, and rewards whatever is cheap to count. PackageCheck gives four separate answers for each package, each with the findings that decided it:
 
 | Answer | Values | Question |
 | --- | --- | --- |
 | Release | Pass, Hold, Block | Is this version an ordinary release of this package, compared with the version before it? |
-| Integrity | None, Declared, Source linked | How far can the published binaries be traced back to source? |
+| Integrity | None, Declared, Source linked, Attested | How far can the published binaries be traced back to source? |
 | Stewardship | Active, Stable, At risk, Stalled, Ended | Is anything the package needs being left undone? |
 | Exposure | None, Low, Moderate, High, Critical | What is the worst known advisory that affects this version? |
 
@@ -23,6 +23,8 @@ dotnet tool install --global PackageCheck.Tool
 packagecheck
 ```
 
+The tool needs .NET, for npm packages as well. It runs neither npm nor any other package manager, and nothing out of a package.
+
 With no arguments the current directory is measured. Given directories, each one that is a git repository is measured, and each one that is not is searched for repositories directly inside it:
 
 ```
@@ -35,40 +37,58 @@ packagecheck C:\Code\VerifyTests C:\Code\Other\OneRepo
 packagecheck [directories] [options]
 
 --accept             Write the result as the verified snapshot.
+                     Default: off. The verified snapshot is left as it is, and a result that
+                     differs is written beside it.
 --strict             Fail on every difference from the snapshot. Without it, a run whose
                      only difference is a finding that has gone away says so and passes.
+                     Default: off.
 --snapshot <file>    Keep one snapshot for all the repositories in <file>, and none
                      in the repositories themselves. The name must contain '.verified.'.
---transitive         Include packages that restored projects pulled in as dependencies
-                     (read from obj/project.assets.json).
+                     Default: a snapshot in each repository, packagecheck.verified.md.
+--transitive         Include packages that came in as dependencies: of restored projects
+                     (read from obj/project.assets.json), and in npm lock files.
+                     Default: off. Only the packages a repository asks for by name are measured.
 --cooldown <days>    Fail when a version in use was published fewer than <days> days ago.
+                     Default: none. A version can be of any age.
 --history <count>    Back-test: check the last <count> releases of each package, each against
                      the release before it, and report how often each release rule fires.
                      Reads and writes no snapshot. Packages over 25 MB are skipped.
+                     Default: off. The versions in use are measured and compared with the snapshot.
 --no-github          Do not ask GitHub about the source repositories packages name.
---no-malware-list    Do not look packages up in the OpenSSF list of malicious packages.
-                     A package on the list is then downloaded and read like any other.
+                     Default: off. GitHub is asked.
+--no-malware-list    Do not look packages up in the OpenSSF lists of malicious packages.
+                     A package on a list is then downloaded and read like any other.
+                     Default: off. Every package is looked up.
 --ignore-malware-report <id>
-                     Set aside one report in that list, such as MAL-2024-11505, for a package
+                     Set aside one report in those lists, such as MAL-2024-11505, for a package
                      that has been looked at and judged wrongly listed. The package is then
                      downloaded and read like any other, and the snapshot records that the
                      report was set aside. Can be given more than once.
---no-malware-owners  Do not ask nuget.org who owns the packages on that list. A package that
-                     shares an owner with one of them is then not held for it.
---no-owner-search    Do not ask nuget.org's search who owns what. A package is then not held
-                     for an id that starts with someone else's package, and an added owner
-                     is named without saying what else that account owns.
+                     Default: none. Every report counts.
+--no-malware-owners  Do not ask nuget.org and npm who owns the packages on those lists. A package
+                     that shares an owner with one of them is then not held for it.
+                     Default: off. Both are asked.
+--no-owner-search    Do not ask the searches of nuget.org and npm who owns what. A package is then
+                     not held for an id that starts with someone else's package, and an added
+                     owner is named without saying what else that account owns.
+                     Default: off. Both are asked.
 --no-cache           Read every package again, ignoring what was kept from earlier runs.
+                     Default: off. What was kept in ~/.packagecheck is used, and added to.
 --verbose            List every package, not only those that need attention.
+                     Default: off. Only those that need attention are listed.
 ```
 
 GitHub is asked whether the source a package names is really there. It is asked with the token in `GITHUB_TOKEN` or `GH_TOKEN`, or failing those the one the GitHub CLI is signed in with. The token needs no scopes and goes nowhere but `api.github.com`. Without one GitHub allows 60 requests an hour, which is enough for a small repository and not for many. What GitHub says about a repository is used for an hour, and a commit that was found is never asked about again, so a second run inside the hour asks only about what was missing the first time.
 
 Every package, and every package it depends on, is looked up in the [OpenSSF malicious packages](https://github.com/ossf/malicious-packages) list. The list is downloaded whole from osv.dev (one file of about 3 MB, at one fixed address) and searched on the machine, so which packages are in use is not sent anywhere. It is kept between runs: each run asks whether it has changed, and fetches it again only when it has. A package on the list is reported without being downloaded, and fails every run for as long as it is in use.
 
+The list for npm works the same way and is far longer: about 226,000 packages, in a file of 226 MB. That file is fetched once, and about 4 MB is kept of it. Each run after that asks for the index that says when each report last changed, and fetches the reports that are new or different, which is about 50 on an ordinary day. What is fetched depends on what changed on the list, and never on what is in use. A build that keeps nothing between runs fetches the whole file every time, so [keep `~/.packagecheck`](#getting-told-when-a-measure-changes), or pass `--no-malware-list`. A list is not fetched when nothing in use comes from its registry.
+
 nuget.org is then asked who owns each listed package it still has, and a package in use that shares an owner with one of them is held (PC116). Only the listed packages are asked about, so this too says nothing of which packages are in use. Nothing of a listed package is downloaded for it: the list of its versions says whether it is still there, and its page on nuget.org says who owns it. With nothing kept from an earlier run that is one request for each listed package (786 of them at the time of writing) and a second for each of the 17 still there, which takes about 15 seconds. The answers are kept: a package that is still there is asked about again after an hour, and one that is gone after a week.
 
-nuget.org's search is asked two more things. For an id with dots in it: who owns each package the id starts with (`Acme.Widget`, for `Acme.Widget.Extras`), and whether nuget.org has reserved that name for them (PC117). For an owner added since the version before: what else that account owns (the note on PC101). Those ids and account names go to nuget.org, which the packages come from anyway. With nothing kept that was 112 requests for the packages the VerifyTests repositories use, and each answer is used for an hour.
+The npm list is too long for that, so npm is asked the other way round: npm's search is asked what each owner of an npm package in use owns, and the answer is looked up in the list. This does tell npm the names of those accounts, along with those of the packages, which come from npm anyway.
+
+The searches are asked two more things. nuget.org's is asked both, and npm's only the second. For a NuGet id with dots in it: who owns each package the id starts with (`Acme.Widget`, for `Acme.Widget.Extras`), and whether nuget.org has reserved that name for them (PC117). For an owner added since the version before: what else that account owns (the note on PC101). Those ids and account names go to the registry the packages come from anyway. With nothing kept that was 112 requests to nuget.org for the packages the VerifyTests repositories use, and each answer is used for an hour.
 
 Exit code 0 means every snapshot matches, or differs only by findings that have gone away. 1 means one differs in any other way (or a version is inside the cooldown, or a package on the malware list is in use), and 2 means the run could not be completed. When any package cannot be measured, no snapshot is written or compared: a snapshot made from part of the answer would show packages vanishing that have not. The same goes for a malware list that cannot be fetched, which would otherwise read as every package being clean, for owners of listed packages that cannot be read, and for a search that cannot be asked.
 
@@ -179,7 +199,25 @@ A section of the snapshot looks like this:
 - Depends on: Serilog
 ```
 
-The file ends with every nuget.org account that can publish one of the packages listed: the full set of publishers the repository trusts.
+An npm package is headed `npm: vite`, since NuGet can have a package of the same name. It has an `Install-time code` in place of the build-time code, and the build service npm was told to expect in place of the author signature:
+
+```md
+## npm: vite
+
+- Release: Pass
+- Integrity: Attested
+- Stewardship: Active
+- Exposure: None
+- Owners: sapphi-red, vitebot, yyx990803
+- Trusted publisher: GitHub Actions
+- License: MIT
+- Source: https://github.com/vitejs/vite
+- Install-time code: none
+- Run-time code can: use the network, start processes, load modules by names worked out at run time, run code it makes out of text, use the file system, read environment variables
+- Depends on: fsevents, lightningcss, napi-windows-process-start-time, picomatch, postcss, rolldown, tinyglobby
+```
+
+The file ends with every nuget.org account, and every npm account, that can publish one of the packages listed: the full set of publishers the repository trusts.
 
 To keep one snapshot for many repositories, pass `--snapshot`. Each package then also lists the repositories that use it, and nothing is written into the repositories themselves:
 
@@ -235,8 +273,8 @@ jobs:
           dotnet-version: 10.0.x
 
       # Facts about a package version never change, so they are kept between runs.
-      # The malware list is kept there too, and fetched again only when it has changed,
-      # along with who owns the packages on it.
+      # The malware lists are kept there too, along with who owns the packages on them.
+      # The one for npm is 226 MB to fetch, and only what changed is fetched once it is kept.
       # No package file is kept, there or anywhere else.
       - uses: actions/cache@v6
         with:
@@ -282,7 +320,10 @@ For a set of repositories that share most of their packages, prefer this to a sn
 
 ## Which packages are measured
 
-The packages a repository asks for by name, read from its files without a build or a restore:
+The packages a repository asks for by name, read from its files without a build, a restore or an install. A package used at several versions gets one section when the versions measure the same. When they differ, each gets its own section headed with its version, and that is the one case where a version number is in the snapshot.
+
+
+### NuGet
 
  * `PackageVersion`, `PackageReference`, `GlobalPackageReference`, `PackageDownload` and `DotNetCliToolReference` items, and `VersionOverride`, in `Directory.Packages.props`, project files, `.props` and `.targets`
  * MSBuild SDKs named by `Sdk="Name/Version"`, `<Sdk>` elements and `msbuild-sdks` in `global.json`
@@ -292,7 +333,25 @@ A version given as a property (`Version="$(VerifyVersion)"`) is resolved when th
 
 `--transitive` adds every package in `obj/project.assets.json` for projects that have been restored.
 
-A package used at several versions gets one section when the versions measure the same. When they differ, each gets its own section headed with its version, and that is the one case where a version number is in the snapshot.
+
+### npm
+
+`dependencies`, `devDependencies`, `optionalDependencies` and `peerDependencies` in every `package.json`, including those of workspaces. A `package.json` asks for a range, and the lock file says which version that came to. These are read:
+
+| Lock file | |
+| --- | --- |
+| `package-lock.json`, `npm-shrinkwrap.json` | npm, every version of the format |
+| `pnpm-lock.yaml` | pnpm, versions 5 to 9 of the format |
+| `yarn.lock` | yarn, both the first version and the later ones |
+| `bun.lock` | bun. The binary `bun.lockb` from before bun 1.2 is not read, which is printed with the command that converts it |
+
+ * **Without a lock file** only a dependency on one exact version is measured. What a range comes to depends on the day it is asked, so ranges are listed on the console as not measured, and nothing is made up for them. The same goes for a package that `package.json` asks for and the lock file does not have.
+ * **`devDependencies` count.** They are installed on the machines of everyone who works on the repository and on its build server, and their install scripts run there.
+ * **An alias** (`npm:other@1.0.0`) is measured as the package it stands for.
+ * **A package from somewhere else**, such as a git repository or an address, is reported as `Unknown` (PC002). So is one from another registry, unless the hash in the lock file is that of the file npm has: a registry that only passes on what npm has gives the same file. The lock files of pnpm and of later versions of yarn, and bun's for its default registry, do not say which registry a package came from. Those packages are taken to be npm's.
+ * `node_modules`, `bower_components` and `wwwroot/lib` are not looked into: what is in them was written by others.
+
+`--transitive` adds everything else in the lock files. For npm that is usually hundreds of packages, and needs no install.
 
 
 ## The answers
@@ -306,23 +365,23 @@ Each version is compared with the version of the same package that came before i
 
 | Rule | Finding | |
 | --- | --- | --- |
-| PC101 | A nuget.org owner was added. The finding says whether that account already owns other packages with an existing owner | Hold |
+| PC101 | An owner was added. The finding says whether that account already owns other packages with an existing owner | Hold |
 | PC102 | Every owner was replaced | Hold |
-| PC103 | The author signature was dropped | Hold |
-| PC104 | The author signing certificate changed | Hold |
+| PC103 | NuGet: the author signature was dropped | Hold |
+| PC104 | NuGet: the author signing certificate changed | Hold |
 | PC105 | An owner was removed | Note |
-| PC106 | The id starts with `Microsoft.` but the package is neither owned nor signed by Microsoft | Hold |
-| PC117 | The id starts with the id of another package, whose name nuget.org has reserved for its owners, and none of those owners owns this package | Hold |
+| PC106 | NuGet: the id starts with `Microsoft.` but the package is neither owned nor signed by Microsoft | Hold |
+| PC117 | NuGet: the id starts with the id of another package, whose name nuget.org has reserved for its owners, and none of those owners owns this package | Hold |
 | PC107 | The id mixes Latin letters with Cyrillic, Greek or Armenian ones, which lets it pass for another package's id | Block |
-| PC108 | The version is on the malware list, or the package is on it and gone from nuget.org. The package is not downloaded or read | Block |
+| PC108 | The version is on the malware list, or the package is on it and gone from its registry. The package is not downloaded or read | Block |
 | PC109 | Other versions of the package are on the malware list, and this one is not | Hold |
-| PC110 | The package depends on one that is on the malware list, and no version of that dependency is left that is not listed | Block |
-| PC114 | The package depends on one that has some versions on the malware list | Hold |
+| PC110 | The package depends on one that is on the malware list, and no version of that dependency is left that is not listed. For npm, no version that the package accepts | Block |
+| PC114 | The package depends on one that has some versions on the malware list. For npm, only when one of them is still there and is a version the package accepts | Hold |
 | PC115 | The package, or one it depends on, is named in a malware report that has been set aside with `--ignore-malware-report` | Hold |
-| PC116 | One of the package's owners also owns another package that is on the malware list and still on nuget.org | Hold |
-| PC111 | Build-time code was added (MSBuild files, tasks, analyzers, install scripts). MSBuild files that can only write a warning, error or message to the build log do not count | Hold |
-| PC112 | Build files can now run commands, download files or compile inline code | Hold |
-| PC113 | Tools and build code can now use the network, start processes, load assemblies or call native code | Hold |
+| PC116 | One of the package's owners also owns another package that is on the malware list and still on the registry. For npm, only a package that is listed in every version | Hold |
+| PC111 | Build-time code was added (MSBuild files, tasks, analyzers, install scripts). MSBuild files that can only write a warning, error or message to the build log do not count. For npm: a `preinstall`, `install` or `postinstall` script, or native code that is built on installing | Hold |
+| PC112 | Build files or install commands can now run commands, download files or compile inline code | Hold |
+| PC113 | Tools, build code and install scripts can now use the network, start processes, load assemblies or call native code | Hold |
 | PC120 | Run-time code gained a capability | Note |
 | PC121 | Run-time code can now use the network, start processes, load assemblies or call native code, in a minor or patch release | Hold |
 | PC122 | Native binaries were added in a minor or patch release | Hold |
@@ -330,31 +389,39 @@ Each version is compared with the version of the same package that came before i
 | PC124 | Native binaries were added | Note |
 | PC130 | A dependency was added | Note |
 | PC131 | A dependency was added that first appeared less than 30 days before the release | Hold |
-| PC132 | A dependency was added that is not on nuget.org | Hold |
+| PC132 | A dependency was added that is not on the registry, or for npm one that is fetched from somewhere else | Hold |
 | PC141 | The version is less traceable to source than the one before | Hold |
 | PC142 | The source repository changed | Hold |
-| PC151 | The version has been unlisted | Hold |
-| PC152 | The version is no longer on nuget.org, though the package is | Block |
+| PC143 | npm: the version was not published by the build service npm was told to expect, as the one before it was | Hold |
+| PC151 | NuGet: the version has been unlisted | Hold |
+| PC152 | The version is no longer on the registry, though the package is | Block |
 | PC153 | The version is deprecated | Hold |
 | PC161 | First release in more than two years | Note |
-| PC190 | Who publishes the package (owners, signer or source repository) and what its code can do both changed in one release | Block |
+| PC190 | Who publishes the package (owners, signer, trusted publisher or source repository) and what its code can do both changed in one release | Block |
 | PC100 | There is no earlier version to compare with | Note |
-| PC001 | The package is not on nuget.org | Unknown |
+| PC001 | The package is not on the registry | Unknown |
+| PC002 | npm: the package comes from somewhere else, and is not the file npm has | Unknown |
 | PC003 | The package could not be read | Unknown |
 
-Owners are read from the nuget.org repository signature inside each package, which records who owned the package when that version was published. That is what makes "an owner was added" answerable for a past release.
+Owners are read from the nuget.org repository signature inside each package, which records who owned the package when that version was published. npm keeps the same with each version. That is what makes "an owner was added" answerable for a past release.
 
-PC101 says of each added owner whether that account already owns other packages together with someone who owned this one before: `owner added since 2.5.2: dotnetframework (also owns other packages with an existing owner)`, or `(owns no other package with an existing owner)`. An account that already publishes with the others is how a project most often takes on a maintainer, or moves under an organization account. The note describes the change and clears nothing: the release is held either way. It is what nuget.org's search says today, and the search does not say when two accounts came to own a package together, so an account that took a publisher over and added itself to everything that publisher owns reads the same as a colleague of ten years. Nothing is added to the finding when the account has more packages than the search lists (4,000) and none of those listed is shared, or with `--no-owner-search`.
+PC101 says of each added owner whether that account already owns other packages together with someone who owned this one before: `owner added since 2.5.2: dotnetframework (also owns other packages with an existing owner)`, or `(owns no other package with an existing owner)`. An account that already publishes with the others is how a project most often takes on a maintainer, or moves under an organization account. The note describes the change and clears nothing: the release is held either way. It is what the registry's search says today, and the search does not say when two accounts came to own a package together, so an account that took a publisher over and added itself to everything that publisher owns reads the same as a colleague of ten years. Nothing is added to the finding when the account has more packages than the search lists (4,000) and none of those listed is shared, or with `--no-owner-search`.
 
 PC106 and PC117 are about the name, and not about what a release changed. `Selenium.WebDriver.ChromeDriver` says by its id that it belongs with `Selenium.WebDriver`. nuget.org has reserved that name for the owners of `Selenium.WebDriver`, and none of them owns `Selenium.WebDriver.ChromeDriver`. That is PC117: a reason to find out who does publish it, and not a verdict on them. Whose name it is comes from nuget.org and is not guessed from ids that look alike: the package compared with is the nearest one the id starts with whose name nuget.org has reserved for its owners. Nothing is said when the two packages share an owner, either in the version in use as it was published or today, when nuget.org has reserved this package's own id for its owners, or when the search does not list the package. PC117 is accepted like any other Hold, and goes when the owners or the reservation change.
 
-What code can do is found by following calls from the public surface of each assembly, so code that is compiled in but never reached (an embedded polyfill, for example) does not count. Calls made only through reflection are not seen.
+What .NET code can do is found by following calls from the public surface of each assembly, so code that is compiled in but never reached (an embedded polyfill, for example) does not count. Calls made only through reflection are not seen.
 
-PC108, PC109, PC110, PC114, PC115 and PC116 are not about what a release changed. They hold for as long as the list says so, and PC109 turns up on the day a report is filed against any version of a package in use. A report that has been withdrawn is ignored. A listed version is never read, so the release after it is compared with the last release that is not listed.
+What JavaScript can do is found by parsing it, with [Acornima](https://github.com/adams85/acornima). Reading starts at the files `package.json` names (`main`, `module`, `browser`, `exports`, `bin`) and follows each `require` and `import` from there, so a test or an example that was published along with the package does not count. Install scripts are read the same way, and apart from the rest. What counts is a module that is part of Node (`child_process`, `https`, `fs`), something a host offers everywhere (`fetch`, `WebSocket`, `process.env`), and a `require` or `import` of a name that is not written out. A name the file declares for itself is not taken for the host's, and reading `process.env.NODE_ENV` does not count. The code of dependencies does not either: each is a package of its own.
+
+PC143 is what a stolen token looks like. A project that publishes from its build service has npm record that service with each version, and a version published by hand with somebody's token does not have it. That is how [axios 1.14.1](https://www.stepsecurity.io/blog/axios-compromised-on-npm-malicious-versions-drop-remote-access-trojan) was published in March 2026, along with a new dependency that was less than a day old (PC131). The two together are a `Block`. A project that publishes by hand once for reasons of its own gets a `Hold`, and one that starts to use trusted publishing gets nothing.
+
+PC108, PC109, PC110, PC114, PC115 and PC116 are not about what a release changed. They hold for as long as the list says so, and PC109 turns up on the day a report is filed against any version of a package in use. On npm that is mostly a well known package that was taken over for some hours, such as chalk, debug or axios. The versions made then have been deleted, and the report stands. Accepting the finding once is enough, unless another report is filed. A report that has been withdrawn is ignored. A listed version is never read, so the release after it is compared with the last release that is not listed.
 
 PC108 and PC110 mean that using the package is using malware, and they are the one thing a snapshot does not make acceptable: the run fails every time, accepted or not. PC109 and PC114 say only that malware is near, and are looked at once and accepted like any other Hold. PC115 is the record of a report someone chose to set aside. It stays in the snapshot for as long as the report stands, so the snapshot changes on the day the report is withdrawn.
 
-PC116 says that an account able to publish the package has also published something reported as malicious. That is a reason to look, and not a verdict: the account may belong to whoever wrote the malware, or to an ordinary developer who had one package taken over, or the report may be wrong. The finding names each listed package as nuget.org spells it, with the ids of its reports, which is where to start reading. It is accepted like any other Hold, and goes when the listed package is deleted or its report is withdrawn or set aside. The owners compared are the ones nuget.org recorded in the version in use when it was published, and the ones the listed package has now.
+PC116 says that an account able to publish the package has also published something reported as malicious. That is a reason to look, and not a verdict: the account may belong to whoever wrote the malware, or to an ordinary developer who had one package taken over, or the report may be wrong. The finding names each listed package as nuget.org spells it, with the ids of its reports, which is where to start reading. It is accepted like any other Hold, and goes when the listed package is deleted or its report is withdrawn or set aside. The owners compared are the ones the registry recorded in the version in use when it was published, and the ones the listed package has now.
+
+For npm it counts only a package that is listed in every version. A package listed by some of its versions was nearly always taken over, and whoever owns it was wronged by that: otherwise everything the owners of chalk ever published would be held.
 
 
 ### Integrity
@@ -365,23 +432,29 @@ A ladder, from a claim about the source to evidence for it.
 | --- | --- |
 | None | The package does not name both a source repository and a commit |
 | Declared | It names a repository and a commit, and that is all there is to go on |
-| Source linked | Symbols exist for every assembly and carry Source Link, the build is deterministic, and where the package names a commit, Source Link names the same one |
+| Source linked | NuGet: symbols exist for every assembly and carry Source Link, the build is deterministic, and where the package names a commit, Source Link names the same one |
+| Attested | npm: a build service signed which repository and commit it built this very file from, and that is the repository the package names |
 
 | Rule | Finding |
 | --- | --- |
 | PC201 | The package does not name a repository, or a commit |
-| PC202 | The package has no assemblies to trace |
-| PC203 | Symbols are missing |
-| PC204 | Source Link is missing |
-| PC205 | Source Link points at a different commit from the one the package names |
-| PC206 | The build is not deterministic |
+| PC202 | NuGet: the package has no assemblies to trace |
+| PC203 | NuGet: symbols are missing |
+| PC204 | NuGet: Source Link is missing |
+| PC205 | NuGet: Source Link points at a different commit from the one the package names |
+| PC206 | NuGet: the build is not deterministic |
 | PC207 | The repository the package names is not public or no longer exists. The level is Declared at most |
 | PC208 | The commit the package names is not in the repository it names. The level is None: a claim that is contradicted is worth less than no claim |
 | PC209 | The package is on the malware list, so it was not read. The level is Unknown |
+| PC210 | npm: the version was published without provenance, so the commit is only what the publisher says. The level is Declared |
+| PC211 | npm: the provenance is about another file, or for a build of another repository. The level is None |
+| PC212 | npm: npm lists provenance for the version and does not have it, or it names no repository and commit. The level is Declared |
 
 PC207 and PC208 come from asking GitHub, and are asked only of packages that name a repository there. GitHub serves a commit that exists only in a fork through the repository it was forked from, so "the commit is there" does not prove it was ever on a branch of that repository.
 
-nuget.org does not publish build provenance attestations, so there is no level above Source linked yet. Trusted Publishing proves who pushed a package, not what it was built from.
+nuget.org does not publish build provenance attestations, so no NuGet package gets to Attested yet. Trusted Publishing proves who pushed a package, not what it was built from.
+
+npm does publish them, and JavaScript has no counterpart to symbols and Source Link, so an npm package goes from Declared straight to Attested. The commit of a Declared one (`gitHead`) is what was checked out on the machine it was published from, which says nothing about whether the files were changed first. For an Attested one PackageCheck compares the hash in the statement with that of the file it read, and the repository with the one `package.json` names. It does not check the signature itself again: [npm does that](https://github.com/npm/rfcs/blob/main/accepted/0049-link-packages-to-source-and-build.md) before it accepts the version.
 
 
 ### Stewardship
@@ -394,32 +467,35 @@ Not a measure of how often a package is released. A finished library that needs 
 | Stable | No recent release, and nothing is outstanding |
 | At risk | PC303: the latest version has a known advisory, and no fixed release yet. PC306: the repository the latest version names is not public or no longer exists |
 | Stalled | PC304: the latest version has a known advisory and is more than six months old |
-| Ended | PC301: every version is unlisted. PC302: the latest version is deprecated. PC305: the repository the latest version names has been archived |
+| Ended | PC301: every version is unlisted (NuGet). PC302: the latest version is deprecated. PC305: the repository the latest version names has been archived |
 
 The repository asked about is the one the latest version names, not the one named by an older version still in use: a package that moved out of a repository since archived has not ended.
+
+The latest version of an npm package is the one its publisher tagged `latest`, which need not be the highest.
 
 
 ### Exposure
 
-The advisories nuget.org lists against the version in use (PC401), and the first later version without any (PC402), or that there is none (PC403).
+The advisories the registry lists against the version in use (PC401), and the first later version without any (PC402), or that there is none (PC403).
 
-A version on the malware list is `Critical` whatever nuget.org says of it, with a link to each report (PC404).
+A version on the malware list is `Critical` whatever the registry says of it, with a link to each report (PC404).
 
 
 ## Why downloads are not used
 
-nuget.org shows how many times a package has been downloaded. PackageCheck neither judges that number nor records it.
+nuget.org and npm show how many times a package has been downloaded. PackageCheck neither judges that number nor records it.
 
- * It can be faked. The number is [worked out from request logs](https://devblogs.microsoft.com/dotnet/revised-download-counts-and-package-statistics/), and anyone can request a package file, as often as they like and without an account. ReversingLabs found [a script written to do that](https://www.reversinglabs.com/blog/inside-the-nuget-hackers-toolset), which changes its user agent and IP address as it goes. Of the 14 million downloads shown for [a package imitating Braintree](https://socket.dev/blog/braintree-nuget-typosquat-skims-credit-cards), about 11 million were of 120 empty versions published on one day, and about 334 were of the malicious ones.
+ * It can be faked. nuget.org's number is [worked out from request logs](https://devblogs.microsoft.com/dotnet/revised-download-counts-and-package-statistics/), and anyone can request a package file, as often as they like and without an account. ReversingLabs found [a script written to do that](https://www.reversinglabs.com/blog/inside-the-nuget-hackers-toolset), which changes its user agent and IP address as it goes. Of the 14 million downloads shown for [a package imitating Braintree](https://socket.dev/blog/braintree-nuget-typosquat-skims-credit-cards), about 11 million were of 120 empty versions published on one day, and about 334 were of the malicious ones.
+ * npm's can be faked in the same way. It is [a count of the package files served](https://blog.npmjs.org/post/92574016600/numeric-precision-matters-how-npm-download-counts-work.html), with robots left in. In 2021 one developer gave [a package with no users](https://dev.to/andyrichardsonn/how-i-exploited-npm-downloads-and-why-you-shouldn-t-trust-them-4bme) close to a million downloads a week. In 2026 [Tenable](https://tenable.com/blog/how-cyberattackers-inflate-malicious-package-npm-download-counts) found that it still works, and got 17,000 in about an hour with one laptop. Nobody even has to ask for the files: by its count robots fetch each new version 100 to 150 times, and a malicious package that published over 700 versions had more than 50,000 downloads in three days.
  * An honest number says little. It counts requests, not people or projects: a build server that keeps no package cache adds to it on every run.
- * A high number clears nothing. Moq had hundreds of millions of downloads when it shipped [the incident below](#the-one-incident-that-can-still-be-downloaded).
+ * A high number clears nothing. Moq had hundreds of millions of downloads when it shipped [the incident below](#the-one-incident-that-can-still-be-downloaded). The 18 npm packages taken over on one day in September 2025, chalk and debug among them, had [more than two billion a week](https://www.aikido.dev/blog/npm-debug-and-chalk-packages-compromised).
  * A low number condemns nothing. Every package starts at zero, and plenty of good ones have few users. A package new to a repository is already a new section in the snapshot, which fails the build until someone accepts it.
  * It changes every day. In the snapshot it would be a difference on every run, and none of those would mean that the package had changed.
 
 
 ## How the rules were tested
 
-Numbers from December 2026. `packagecheck --history` repeats the first of these on any set of repositories.
+Numbers from December 2026. `packagecheck --history` repeats the first of these on any set of repositories. All but [the last part](#npm-packages) are about NuGet packages.
 
 
 ### Ordinary releases
@@ -479,22 +555,61 @@ Run over a repository that names three of the listed packages (one deleted from 
 Run over one package that is not on the list, and whose owner also owns a package with one listed version, the package comes back `Hold` for PC116 and for nothing else. No copy of it is kept.
 
 
+### npm packages
+
+**Ordinary releases.** The last six releases of each of 65 widely used packages (react, express, typescript, webpack and the like), and the last three of each of those and of everything they depend on, each compared with the release before it. None is known to be malicious, so again every one that was held is a false alarm.
+
+| | 65 packages | With all they depend on |
+| --- | --- | --- |
+| Packages | 65 | 1,247 |
+| Releases | 390 | 3,656 |
+| Held or blocked | 20 (5.1%) | 275 (7.5%) |
+| Blocked | 0 | 0 |
+| Packages with at least one | 17 | 222 |
+
+| Rule | Releases, of 3,656 | What they were |
+| --- | --- | --- |
+| PC101 | 201 | An owner added. 48 of them added an account that shares no other package with an existing owner |
+| PC141 | 38 | 34 published without the commit when the release before had it, 4 without provenance or with provenance that npm does not have |
+| PC142 | 34 | Repositories that moved to an organization, or into a repository with others |
+| PC131 | 13 | Mostly part of the package split off into one of its own |
+| PC121 | 6 | |
+| PC102 | 3 | |
+| PC122, PC143 | 1 each | The one PC143 was a version of fastq published by hand |
+
+**Held for as long as they are in use.** Of the 1,367 package versions that those 65 packages bring along, 155 are held today. That is what the first run with `--transitive` over a large project looks like, and each is accepted once.
+
+ * 31 are PC109: mostly chalk, debug, axios and others that were taken over at some time, at a version that is not one of the bad ones.
+ * 8 are PC116, and look wrong. react and others are owned by accounts that also own three `flipper` packages of Facebook's, which the list has named in every version since 2022. `--ignore-malware-report` is for reports like these.
+
+**Two real repositories.** Of the 7 npm packages one of them asks for, 2 are held: a source repository that changed, and a typescript release that began to load modules by names worked out at run time. The other uses typescript and vite at two versions each, and one release of each comes back `Block`. Both were ordinary releases: an account that already published with the others was added, in the same release as dependencies that were new: 20 packages with native code for typescript, and one for vite. PC208 on that release of typescript is right, though. It names the `microsoft/TypeScript` repository, and its commit is in `microsoft/typescript-go`.
+
+**Known malware.** The list names about 226,000 npm packages, all but some 15,000 of the reports being about every version. The takeovers are among the rest, and npm deletes the bad versions, so `--history` has none to go over. A test has a release put together like the one of axios in March 2026: published around the trusted publisher, with a dependency a day old. It comes back `Block`.
+
+**Lock files.** Those of nine public repositories, between them in every format but bun's, were read and compared with an independent count: all of the 11,371 entries matched. bun's was read for two repositories.
+
+
 ## Limits
 
- * nuget.org only. A package from another feed is reported as `Unknown`.
+ * nuget.org and npm only. A package from another feed or registry is reported as `Unknown`.
+ * npm packages without a lock file are measured only where one exact version is asked for. The binary `bun.lockb` is not read.
+ * The lock files of pnpm and of later versions of yarn, and bun's for its default registry, do not name the registry. A private package whose name is also on npm would be measured as the one on npm.
  * The release check compares a version with the one before it, so it has nothing to say about a package that is new. See the back-test above for why that matters.
  * The malware list holds what has been reported, which trails what has been published. Most of what it names was deleted from nuget.org around the time it was listed, and a restore of those fails anyway. What the lookup adds is the listed package that can still be restored, and the report filed against a package already in use.
  * Setting a malware report aside, or turning the list off, has the package it names downloaded and read on the machine that runs PackageCheck. Reading a package runs nothing in it and keeps no copy of it: the download goes to a temporary file that is deleted once it has been read, and not into NuGet's own cache.
- * A shared owner is found only while the listed package is still on nuget.org. Most listed packages are deleted, and nuget.org then no longer says who owned them, so an account whose malware has all been deleted looks like any other. What PackageCheck saw before the deletion is not used: the answer has to be the same on a machine that never saw it.
+ * A shared owner is found only while the listed package is still on its registry. Most listed packages are deleted, and the registry then no longer says who owned them, so an account whose malware has all been deleted looks like any other. What PackageCheck saw before the deletion is not used: the answer has to be the same on a machine that never saw it.
  * nuget.org has no API that says who owns a package now, so the owners of a listed package are read from its page there. If that page changes so that the owners are no longer found, the run stops and says so, and does not pass every package as sharing none. `--no-malware-owners` gets past it.
  * Who owns what today (PC117, and the note on PC101) comes from nuget.org's search. It leaves out a package whose versions are all unlisted, so PC117 says nothing of one, and it lists at most 4,000 of an account's packages. If the search cannot be asked, the run stops and says so. `--no-owner-search` gets past it.
  * The note on PC101 is about today, and not about the day the owner was added: nuget.org does not say when an account came to own a package.
  * PC117 needs a package to carry the name. An id that starts with a name nuget.org has reserved, where no package has exactly that name, is not compared with anything.
- * Dependencies are looked up in the malware list by id, one level down. With `--transitive` every package a restored project pulled in is looked up at the version it resolved to.
- * No check that the files in the package come from the commit it names. Source linked means the package is consistent with its own claims, and that GitHub has the commit.
+ * npm's search lists at most 5,000 of an account's packages, and for PC116 the 1,000 best known are looked at. If it cannot be asked, the run stops and says so. `--no-owner-search` and `--no-malware-owners` get past it.
+ * Dependencies are looked up in the malware list by id, one level down. With `--transitive` every package a restored project pulled in, or an npm lock file names, is looked up at the version it resolved to.
+ * No check that the files in the package come from the commit it names. Source linked means the package is consistent with its own claims, and that GitHub has the commit. Attested means a build service says so.
  * Source repositories are asked about on GitHub only. A repository on another host is taken at its word.
  * Obfuscation is detected by a heuristic that misses most commercial obfuscators.
  * Capabilities reached only through reflection, or only by friend assemblies, are not seen.
+ * JavaScript hides things more easily than .NET does. A module or function that is passed around under another name, or asked for by a name put together at run time, is not followed to what it is. The second is recorded as `load modules by names worked out at run time`. Files that nothing in `package.json` leads to are not looked at. Code that cannot be parsed is recorded in the snapshot as such, and says nothing about what it can do.
+ * What a program that an install script starts goes on to do is not known. A script run with `node` is read, `node-gyp` is recorded as a native build, and anything else is recorded as running commands.
 
 
 ## The library
@@ -529,6 +644,27 @@ foreach (var finding in measure.Release.Findings)
 <sup><a href='/src/Tests/Snippets.cs#L12-L36' title='Snippet source file'>snippet source</a> | <a href='#snippet-CheckAPackage' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
+For an npm package the parts are `NpmFeed`, `NpmMalwareList` and `NpmMalwareOwners`, and the rest is the same:
+
+<!-- snippet: CheckAnNpmPackage -->
+<a id='snippet-CheckAnNpmPackage'></a>
+```cs
+var directory = FactsCache.DefaultDirectory;
+using var feed = new NpmFeed(directory);
+using var malware = new NpmMalwareList(directory);
+var owners = new NpmMalwareOwners(malware, feed);
+var checker = new PackageChecker(
+    feed,
+    FactsCache.Default,
+    malware: malware,
+    malwareOwners: owners,
+    ownerSearch: feed);
+
+var measure = await checker.Check("vite", "8.4.6");
+```
+<sup><a href='/src/Tests/Snippets.cs#L44-L59' title='Snippet source file'>snippet source</a> | <a href='#snippet-CheckAnNpmPackage' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
 `SnapshotRenderer.Render` turns measures into the snapshot text, and `SnapshotStore.Compare` does the verified and received file handling, telling a difference that is only findings gone away (`Eased`) from any other (`Differs`). `MalwareExemptions` wraps a malware list to set named reports aside, and `measure.MalwareFindings()` gives the findings that no snapshot makes acceptable. With `feed` and `malware` as above, and `repository` the directory the snapshot is kept in:
 
 <!-- snippet: KeepASnapshot -->
@@ -561,22 +697,26 @@ foreach (var measure in measures)
     }
 }
 ```
-<sup><a href='/src/Tests/Snippets.cs#L65-L94' title='Snippet source file'>snippet source</a> | <a href='#snippet-KeepASnapshot' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Tests/Snippets.cs#L90-L119' title='Snippet source file'>snippet source</a> | <a href='#snippet-KeepASnapshot' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Facts read from a package version never change, so they are kept in `.packagecheck` in the user profile. Answers that drift (stewardship, exposure, whether a version is still listed or has been reported as malicious) are worked out on every run.
 
-Four kinds of download are kept there as well, by [Replicant](https://github.com/SimonCropp/Replicant), each in a folder of its own under `http-1`:
+Six kinds of download are kept there as well, by [Replicant](https://github.com/SimonCropp/Replicant), each in a folder of its own under `http-1`:
 
 | Kept | Asked for again |
 | --- | --- |
-| The malware list | Every run asks whether it has changed. The 3 MB is fetched again only when it has |
+| The malware list of NuGet | Every run asks whether it has changed. The 3 MB is fetched again only when it has |
+| What npm says about a package and its versions | Every run asks whether it has changed |
 | What GitHub says about a repository | Used for an hour, after which GitHub is asked whether it still holds |
 | The nuspec of a version not restored on the machine | Used for 30 days: a published version does not change |
 | What nuget.org's search says about who owns what | Used for an hour |
+| What npm's search says about who owns what | Used for an hour |
 
 GitHub's answer depends on the token it was asked with, so an answer is kept for each token, told apart by a hash and never by the token. A CI job gets a new token every run, so there the kept GitHub answers save nothing.
 
-Who owns the packages on the malware list is kept beside those, in `malware-owners-2.json`: for each listed package, when nuget.org was asked, how it spelled the id and who owned it then, or that it was gone.
+The npm malware list is kept beside those, in `malware-npm-1.json.gz`: the id, date, packages and versions of each report, about 4 MB in all.
 
-Package files are not kept at all. A version that is not already in the global packages folder is downloaded to a temporary file, read, and deleted, and no copy goes into NuGet's own cache. What NuGet's client does keep there, as it does for a restore, is the list of each package's versions. `--no-cache` uses nothing in `.packagecheck` and puts nothing there.
+Who owns the packages on the NuGet malware list is kept there too, in `malware-owners-2.json`: for each listed package, when nuget.org was asked, how it spelled the id and who owned it then, or that it was gone.
+
+Package files are not kept at all. An npm package, and a NuGet version that is not already in the global packages folder is downloaded to a temporary file, read, and deleted, and no copy goes into NuGet's own cache. What NuGet's client does keep there, as it does for a restore, is the list of each package's versions. `--no-cache` uses nothing in `.packagecheck` and puts nothing there.

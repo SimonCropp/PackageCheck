@@ -61,7 +61,55 @@ public record PackageFacts
     public bool Obfuscated { get; init; }
 
     public SourceEvidence Source { get; init; } = new();
+
+    /// <summary>
+    /// What is known only of a package from npm. Null for a package from nuget.org.
+    /// </summary>
+    public NpmFacts? Npm { get; init; }
 }
+
+/// <summary>
+/// What npm records about a version that nuget.org has no equivalent of.
+/// </summary>
+public record NpmFacts
+{
+    /// <summary>
+    /// The build service that published the version under an arrangement the package's owners made with
+    /// npm beforehand. Null when an account published it.
+    /// </summary>
+    public string? TrustedPublisher { get; init; }
+
+    /// <summary>
+    /// The signed statement of what the version was built from. Null when it was published without one.
+    /// </summary>
+    public NpmProvenance? Provenance { get; init; }
+
+    /// <summary>
+    /// True when npm lists such a statement for the version and does not have it when asked.
+    /// </summary>
+    public bool ProvenanceMissing { get; init; }
+
+    /// <summary>
+    /// Dependencies that npm does not serve, each with where it is fetched from.
+    /// </summary>
+    public IReadOnlyList<string> OutsideDependencies { get; init; } = [];
+
+    /// <summary>
+    /// Which versions of each dependency are asked for, as the package writes it.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Ranges { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>
+    /// True when some of the code that runs could not be read, so that what the package can do may be more
+    /// than is said.
+    /// </summary>
+    public bool UnreadCode { get; init; }
+}
+
+/// <param name="Repository">The repository the version was built from. Null when the statement does not say.</param>
+/// <param name="Commit">The commit it was built from. Null when the statement does not say.</param>
+/// <param name="NamesPackage">Whether the file the statement is about is the file npm serves.</param>
+public record NpmProvenance(string? Repository, string? Commit, bool NamesPackage);
 
 /// <summary>
 /// Evidence tying the shipped assemblies back to source. Counts are over the assemblies a consumer runs,
@@ -93,6 +141,12 @@ static class BuildHook
     public const string Analyzers = "analyzers";
     public const string InstallScripts = "install scripts";
     public const string SourceFiles = "source files";
+
+    // npm runs these when the package is installed as a dependency
+    public const string PreInstall = "preinstall script";
+    public const string Install = "install script";
+    public const string PostInstall = "postinstall script";
+    public const string NativeBuild = "native build";
 }
 
 static class BuildAction

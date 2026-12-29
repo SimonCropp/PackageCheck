@@ -7,11 +7,19 @@ namespace PackageCheck;
 public static class SnapshotRenderer
 {
     /// <param name="measures">One per package version in use.</param>
-    /// <param name="usedBy">For a snapshot that spans repositories: which of them use each package id.</param>
+    /// <param name="usedBy">
+    /// For a snapshot that spans repositories: which of them use each package. The keys are ids, and for a
+    /// package from npm the id with "npm: " ahead of it, as in the headings.
+    /// </param>
     public static string Render(IEnumerable<PackageMeasure> measures, IReadOnlyDictionary<string, IReadOnlyList<string>>? usedBy = null)
     {
         var sections = new List<(string Heading, PackageMeasure Measure, string Body)>();
-        foreach (var group in measures.GroupBy(_ => _.Id, StringComparer.OrdinalIgnoreCase).OrderBy(_ => _.Key, StringComparer.OrdinalIgnoreCase))
+        var groups = measures
+            .GroupBy(_ => _.Title(), EcosystemText.TitleComparer)
+            .OrderBy(_ => _.First().Ecosystem)
+            .ThenBy(_ => _.Key, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(_ => _.Key, StringComparer.Ordinal);
+        foreach (var group in groups)
         {
             var users = usedBy?.GetValueOrDefault(group.Key);
             var distinct = group
@@ -25,20 +33,21 @@ public static class SnapshotRenderer
             // version needed to tell them apart.
             foreach (var (measure, body) in distinct)
             {
-                var heading = distinct.Count == 1 ? measure.Id : $"{measure.Id} ({measure.Version})";
+                var heading = distinct.Count == 1 ? measure.Title() : $"{measure.Title()} ({measure.Version})";
                 sections.Add((heading, measure, body));
             }
         }
 
         var builder = new StringBuilder();
         builder.Append("# Package measures\n\n");
-        builder.Append("What [PackageCheck](https://github.com/SimonCropp/PackageCheck) found for each NuGet package in use.\n");
+        builder.Append($"What [PackageCheck](https://github.com/SimonCropp/PackageCheck) found for each {Kinds(sections.Select(_ => _.Measure))} package in use.\n");
         builder.Append("Versions are left out, so this file changes only when the measure of a package does.\n\n");
         builder.Append("| Package | Release | Integrity | Stewardship | Exposure |\n");
         builder.Append("| --- | --- | --- | --- | --- |\n");
+        var anchors = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var (heading, measure, _) in sections)
         {
-            builder.Append($"| [{heading}](#{Anchor(heading)}) | {measure.Release.Verdict} | {MeasureText.Describe(measure.Integrity.Level)} | {MeasureText.Describe(measure.Stewardship.State)} | {measure.Exposure.Level} |\n");
+            builder.Append($"| [{heading}](#{UniqueAnchor(heading, anchors)}) | {measure.Release.Verdict} | {MeasureText.Describe(measure.Integrity.Level)} | {MeasureText.Describe(measure.Stewardship.State)} | {measure.Exposure.Level} |\n");
         }
 
         foreach (var (heading, _, body) in sections)
@@ -47,15 +56,21 @@ public static class SnapshotRenderer
             builder.Append(body);
         }
 
-        var publishers = sections
-            .SelectMany(_ => _.Measure.Facts?.Owners ?? [])
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Order(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        if (publishers.Count > 0)
+        foreach (var ecosystem in Enum.GetValues<Ecosystem>())
         {
-            builder.Append("\n## Publishers trusted\n\n");
-            builder.Append("Every nuget.org account that can publish a package listed above.\n\n");
+            var publishers = sections
+                .Where(_ => _.Measure.Ecosystem == ecosystem)
+                .SelectMany(_ => _.Measure.Facts?.Owners ?? [])
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Order(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (publishers.Count == 0)
+            {
+                continue;
+            }
+
+            builder.Append($"\n## {PublishersHeading(ecosystem)}\n\n");
+            builder.Append($"Every {ecosystem.Registry()} account that can publish a package listed above.\n\n");
             foreach (var publisher in publishers)
             {
                 builder.Append($"- {publisher}\n");
@@ -63,6 +78,34 @@ public static class SnapshotRenderer
         }
 
         return builder.ToString();
+    }
+
+    internal static string PublishersHeading(Ecosystem ecosystem)
+    {
+        if (ecosystem == Ecosystem.Npm)
+        {
+            return "npm publishers trusted";
+        }
+
+        return "Publishers trusted";
+    }
+
+    static string Kinds(IEnumerable<PackageMeasure> measures)
+    {
+        var ecosystems = measures
+            .Select(_ => _.Ecosystem)
+            .ToHashSet();
+        if (!ecosystems.Contains(Ecosystem.Npm))
+        {
+            return "NuGet";
+        }
+
+        if (ecosystems.Count == 1)
+        {
+            return "npm";
+        }
+
+        return "NuGet and npm";
     }
 
     static string RenderBody(PackageMeasure measure, IReadOnlyList<string>? usedBy)
@@ -90,14 +133,27 @@ public static class SnapshotRenderer
         if (facts != null)
         {
             Fact("Owners", ListOr(facts.Owners, "not recorded in the package"));
-            Fact("Author signature", facts.AuthorSigner ?? "none");
+            if (facts.Npm is { } npm)
+            {
+                Fact("Trusted publisher", npm.TrustedPublisher ?? "none");
+            }
+            else
+            {
+                Fact("Author signature", facts.AuthorSigner ?? "none");
+            }
+
             Fact("License", facts.License ?? "none stated");
             Fact("Source", facts.Repository ?? "none stated");
-            Fact("Build-time code", BuildTime(facts));
-            Fact("Run-time code can", ListOr(facts.RuntimeCapabilities.Select(CapabilityRules.Describe), "nothing notable"));
+            Fact(Capitalize(CapabilityRules.BuildTime(measure.Ecosystem)), BuildTime(facts, measure.Ecosystem));
+            Fact("Run-time code can", ListOr(facts.RuntimeCapabilities.Select(_ => CapabilityRules.Describe(_, measure.Ecosystem)), "nothing notable"));
             if (facts.ToolCapabilities.Count > 0)
             {
-                Fact("Tools and build code can", string.Join(", ", facts.ToolCapabilities.Select(CapabilityRules.Describe)));
+                Fact($"{Capitalize(CapabilityRules.Tools(measure.Ecosystem))} can", string.Join(", ", facts.ToolCapabilities.Select(_ => CapabilityRules.Describe(_, measure.Ecosystem))));
+            }
+
+            if (facts.Npm is {UnreadCode: true})
+            {
+                Fact("Code that could not be read", "yes");
             }
 
             if (facts.NativeBinaries)
@@ -110,7 +166,7 @@ public static class SnapshotRenderer
                 Fact("Obfuscated", "yes");
             }
 
-            Fact("Depends on", ListOr(facts.Dependencies, "nothing"));
+            Fact("Depends on", ListOr(facts.Dependencies.Concat(facts.Npm?.OutsideDependencies ?? []), "nothing"));
         }
 
         if (usedBy is { Count: > 0 })
@@ -121,7 +177,10 @@ public static class SnapshotRenderer
         return builder.ToString();
     }
 
-    static string BuildTime(PackageFacts facts)
+    static string Capitalize(string text) =>
+        $"{char.ToUpperInvariant(text[0])}{text[1..]}";
+
+    static string BuildTime(PackageFacts facts, Ecosystem ecosystem)
     {
         if (facts.BuildHooks.Count == 0)
         {
@@ -129,15 +188,33 @@ public static class SnapshotRenderer
         }
 
         var hooks = string.Join(", ", facts.BuildHooks);
-        return facts.BuildActions.Count == 0
-            ? hooks
-            : $"{hooks}; build files can {string.Join(", ", facts.BuildActions)}";
+        if (facts.BuildActions.Count == 0)
+        {
+            return hooks;
+        }
+
+        return $"{hooks}; {CapabilityRules.BuildFiles(ecosystem)} can {string.Join(", ", facts.BuildActions)}";
     }
 
     static string ListOr(IEnumerable<string> values, string none)
     {
         var joined = string.Join(", ", values);
         return joined.Length == 0 ? none : joined;
+    }
+
+    // The headings of npm packages can differ by case alone, which their anchors do not. GitHub numbers the
+    // ones after the first.
+    static string UniqueAnchor(string heading, Dictionary<string, int> taken)
+    {
+        var anchor = Anchor(heading);
+        var count = taken.GetValueOrDefault(anchor);
+        taken[anchor] = count + 1;
+        if (count == 0)
+        {
+            return anchor;
+        }
+
+        return $"{anchor}-{count}";
     }
 
     // The anchor GitHub gives a heading: lower case, spaces to hyphens, punctuation dropped

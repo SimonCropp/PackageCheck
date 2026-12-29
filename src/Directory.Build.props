@@ -6,8 +6,8 @@
     <AssemblyVersion>1.0.0</AssemblyVersion>
     <LangVersion>preview</LangVersion>
     <SignAssembly>false</SignAssembly>
-    <PackageTags>NuGet, supply-chain, security, dependencies, snapshot</PackageTags>
-    <Description>Measures the NuGet packages a repository uses (release check, integrity, stewardship and known exposure) and snapshots the result, so a package whose measure changes shows up as a diff.</Description>
+    <PackageTags>NuGet, npm, supply-chain, security, dependencies, snapshot</PackageTags>
+    <Description>Measures the NuGet and npm packages a repository uses (release check, integrity, stewardship and known exposure) and snapshots the result, so a package whose measure changes shows up as a diff.</Description>
     <ResolveAssemblyReferencesSilent>true</ResolveAssemblyReferencesSilent>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>

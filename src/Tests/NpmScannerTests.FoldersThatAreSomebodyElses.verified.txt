@@ -1,0 +1,4 @@
+﻿{
+  asked: widget 1.0.0,
+  transitive: widget 1.0.0
+}

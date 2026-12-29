@@ -1,0 +1,57 @@
+﻿{
+  versions: [
+    {
+      Version: 1.0.0,
+      Published: DateTimeOffset_1,
+      Listed: true,
+      Deprecation: Use 2. Really.,
+      IsLatest: false,
+      Advisories: [
+        {
+          Url: https://github.com/advisories/GHSA-aaaa-bbbb-cccc,
+          Severity: High
+        }
+      ]
+    },
+    {
+      Version: 2.0.0,
+      Published: DateTimeOffset_2,
+      Listed: true,
+      Deprecation: null,
+      IsLatest: false,
+      Advisories: null
+    },
+    {
+      Version: 2.1.0,
+      Published: DateTimeOffset_3,
+      Listed: true,
+      Deprecation: null,
+      IsLatest: true,
+      Advisories: null
+    },
+    {
+      Version: 3.0.0-beta.1,
+      Published: DateTimeOffset_4,
+      Listed: true,
+      Deprecation: null,
+      IsLatest: false,
+      Advisories: null
+    }
+  ],
+  owners: {
+    Id: @acme/widget,
+    Owners: [
+      acme,
+      bob,
+      carol
+    ]
+  },
+  repository: https://github.com/acme/widget,
+  otherCase: null,
+  noName: null,
+  Requests: [
+    GET https://registry.npmjs.org/@acme%2fwidget (no token, accepts ),
+    POST https://registry.npmjs.org/-/npm/v1/security/advisories/bulk (no token, accepts ),
+    GET https://registry.npmjs.org/@Acme%2fWidget (no token, accepts )
+  ]
+}

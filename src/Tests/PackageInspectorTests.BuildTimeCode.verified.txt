@@ -32,5 +32,6 @@
     Deterministic: 1,
     MatchingCommit: 0,
     SourceLinkRepository: null
-  }
+  },
+  Npm: null
 }

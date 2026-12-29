@@ -1,0 +1,31 @@
+﻿{
+  Verdict: Hold,
+  ComparedWith: 1.0.0,
+  Findings: [
+    {
+      Rule: PC111,
+      Message: install-time code added since 1.0.0: postinstall script,
+      IsNote: false
+    },
+    {
+      Rule: PC112,
+      Message: install commands can now download files (since 1.0.0),
+      IsNote: false
+    },
+    {
+      Rule: PC113,
+      Message: install scripts can now use the network, load modules by names worked out at run time (since 1.0.0),
+      IsNote: false
+    },
+    {
+      Rule: PC121,
+      Message: can now load modules by names worked out at run time, new in a minor or patch release (since 1.0.0),
+      IsNote: false
+    },
+    {
+      Rule: PC120,
+      Message: can now run code it makes out of text (since 1.0.0),
+      IsNote: true
+    }
+  ]
+}

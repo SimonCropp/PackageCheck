@@ -1,0 +1,41 @@
+﻿{
+  Exit: 0,
+  Output:
+1 repository, 3 package versions
+
+1 releases of 1 packages, each compared with the release before it
+1 more had no earlier release to compare with
+
+Held or blocked for what the release changed: 1 of 1 (100.0%)
+  of which blocked: 0
+Packages with at least one such release: 1 of 1
+
+Rule   Releases  Packages
+PC121         1         1
+
+Held or blocked:
+  Acme.Gadget 3.0.1 (2026-11-29): Hold
+    PC121: can now use the network, new in a minor or patch release (since 3.0.0)
+
+npm packages
+1 releases of 1 packages, each compared with the release before it
+2 more had no earlier release to compare with
+
+Held or blocked for what the release changed: 1 of 1 (100.0%)
+  of which blocked: 1
+Packages with at least one such release: 1 of 1
+
+Rule   Releases  Packages
+PC121         1         1
+PC141         1         1
+PC143         1         1
+PC190         1         1
+
+Held or blocked:
+  widget 1.0.1 (2026-11-29): Block
+    PC143: no longer published by its trusted publisher since 1.0.0: was GitHub Actions, now an account
+    PC121: can now use the network, new in a minor or patch release (since 1.0.0)
+    PC141: traceability to source dropped since 1.0.0: was Attested, now Declared
+    PC190: who publishes the package and what its code can do both changed in this one release
+
+}

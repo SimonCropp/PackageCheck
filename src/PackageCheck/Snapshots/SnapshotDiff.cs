@@ -177,7 +177,10 @@ static class SnapshotDiff
     }
 
     static bool IsPackage(string heading) =>
-        heading != "Publishers trusted";
+        !Enum
+            .GetValues<Ecosystem>()
+            .Select(SnapshotRenderer.PublishersHeading)
+            .Contains(heading, StringComparer.Ordinal);
 
     // The four answers, as "Pass, Source linked, Active, None"
     static string Summary(List<string> lines) =>
@@ -190,7 +193,7 @@ static class SnapshotDiff
 
     static Dictionary<string, List<string>> Sections(string text)
     {
-        var sections = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        var sections = new Dictionary<string, List<string>>(EcosystemText.TitleComparer);
         List<string>? lines = null;
         foreach (var line in text.Replace("\r\n", "\n").Split('\n'))
         {

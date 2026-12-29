@@ -1,0 +1,11 @@
+﻿{
+  Verdict: Hold,
+  ComparedWith: 1.0.0,
+  Findings: [
+    {
+      Rule: PC143,
+      Message: trusted publisher changed since 1.0.0: was GitHub Actions, now GitLab CI/CD,
+      IsNote: false
+    }
+  ]
+}

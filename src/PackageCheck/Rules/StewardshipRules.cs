@@ -10,8 +10,9 @@ static class StewardshipRules
     static readonly TimeSpan stalled = TimeSpan.FromDays(180);
 
     /// <summary>
-    /// The version that speaks for the package as it is now: the highest listed stable one, or the highest
-    /// listed one when none is stable. Null when every version is unlisted.
+    /// The version that speaks for the package as it is now: the one its publisher marked as the latest,
+    /// where the feed has such a mark. Otherwise the highest listed stable one, or the highest listed one
+    /// when none is stable. Null when every version is unlisted.
     /// </summary>
     public static VersionInfo? Latest(IReadOnlyList<VersionInfo> versions)
     {
@@ -19,6 +20,11 @@ static class StewardshipRules
             .Where(_ => _.Listed)
             .OrderBy(_ => NuGetVersion.Parse(_.Version))
             .ToList();
+        if (listed.FirstOrDefault(_ => _.IsLatest) is { } marked)
+        {
+            return marked;
+        }
+
         return listed.LastOrDefault(_ => !NuGetVersion.Parse(_.Version).IsPrerelease) ?? listed.LastOrDefault();
     }
 

@@ -1,0 +1,9 @@
+﻿{
+  asked:
+gadget 2.3.0
+widget 1.4.2,
+  transitive:
+deep 0.1.0 (transitive)
+gadget 2.3.0
+widget 1.4.2
+}

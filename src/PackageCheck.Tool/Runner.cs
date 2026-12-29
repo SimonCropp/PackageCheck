@@ -1,14 +1,35 @@
 namespace PackageCheck;
 
+/// <summary>
+/// What the packages of one ecosystem are measured with.
+/// </summary>
+/// <param name="Feed">Where they come from.</param>
+/// <param name="Malware">The packages of that kind reported as malicious. Null to look nothing up.</param>
+/// <param name="Owners">
+/// Makes what knows who owns those, from the list with any exemptions applied. Null to ask nothing.
+/// </param>
+/// <param name="OwnerSearch">Asked who owns what. Null to ask nothing.</param>
+record PackageSource(
+    IPackageFeed Feed,
+    IMalwareList? Malware = null,
+    Func<IMalwareList, IMalwareOwners>? Owners = null,
+    IOwnerSearch? OwnerSearch = null);
+
 class Runner(
-    IPackageFeed feed,
+    IReadOnlyList<PackageSource> sources,
     FactsCache? cache,
     TextWriter output,
     TimeProvider? time = null,
-    ISourceHost? host = null,
-    IMalwareList? malware = null,
-    IOwnerSearch? ownerSearch = null)
+    ISourceHost? host = null)
 {
+    // More than this about one repository is a list nobody reads to the end
+    const int noteLimit = 10;
+
+    sealed record Measurer(PackageSource Source, PackageChecker Checker, MalwareExemptions? Exemptions, IMalwareOwners? Owners)
+    {
+        public Ecosystem Ecosystem => Source.Feed.Ecosystem;
+    }
+
     readonly TimeProvider time = time ?? TimeProvider.System;
 
     public async Task<int> Run(Options options, Cancel cancel = default)
@@ -19,24 +40,34 @@ class Runner(
             .ToList();
         var wanted = repositories
             .SelectMany(_ => _.Packages)
-            .DistinctBy(Key, StringComparer.OrdinalIgnoreCase)
+            .DistinctBy(Key)
             .ToList();
         output.WriteLine($"{Count(repositories.Count, "repository", "repositories")}, {Count(wanted.Count, "package version", "package versions")}");
 
-        var exemptions = malware == null || options.IgnoreMalwareReports.Count == 0
-            ? null
-            : new MalwareExemptions(malware, options.IgnoreMalwareReports);
-        // Built over the exemptions, so that a report set aside counts against no owner either
-        var owners = malware == null || options.NoMalwareOwners
-            ? null
-            : new MalwareOwners(exemptions ?? malware, feed, cache?.Directory, time);
-        var checker = new PackageChecker(feed, cache, time, host, exemptions ?? malware, owners, options.NoOwnerSearch ? null : ownerSearch);
+        // Nothing is asked about a kind of package that is not in use
+        var measurers = sources
+            .Where(source => wanted.Any(_ => _.Ecosystem == source.Feed.Ecosystem))
+            .Select(_ => Create(_, options))
+            .ToDictionary(_ => _.Ecosystem);
         if (options.History is { } releases)
         {
-            return await new HistoryRun(feed, checker, output).Run(wanted, releases, cancel);
+            if (measurers.Count == 0)
+            {
+                output.WriteLine("Nothing to compare");
+            }
+
+            foreach (var (ecosystem, measurer) in measurers.OrderBy(_ => _.Key))
+            {
+                var used = wanted
+                    .Where(_ => _.Ecosystem == ecosystem)
+                    .ToList();
+                await new HistoryRun(measurer.Source.Feed, measurer.Checker, output).Run(used, releases, cancel);
+            }
+
+            return 0;
         }
 
-        var measures = new ConcurrentDictionary<string, PackageMeasure>(StringComparer.OrdinalIgnoreCase);
+        var measures = new ConcurrentDictionary<string, PackageMeasure>(StringComparer.Ordinal);
         var failures = new ConcurrentBag<(string Package, string Message)>();
         var parallel = new ParallelOptions
         {
@@ -50,11 +81,11 @@ class Runner(
             {
                 try
                 {
-                    measures[Key(package)] = await checker.Check(package.Id, package.Version, token);
+                    measures[Key(package)] = await measurers[package.Ecosystem].Checker.Check(package, token);
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
-                    failures.Add(($"{package.Id} {package.Version}", exception.Message));
+                    failures.Add(($"{package.Ecosystem.Title(package.Id)} {package.Version}", exception.Message));
                 }
             });
 
@@ -82,42 +113,27 @@ class Runner(
 
         var all = measures
             .Values
-            .OrderBy(_ => _.Id, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(_ => _.Ecosystem)
+            .ThenBy(_ => _.Id, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(_ => _.Id, StringComparer.Ordinal)
             .ThenBy(_ => NuGetVersion.Parse(_.Version))
             .ToList();
-        // Said so that a run that found nothing can be told from a run that looked nothing up
-        if (malware != null && all.Count > 0)
+        foreach (var measurer in measurers.Values.OrderBy(_ => _.Ecosystem))
         {
-            var listed = all.Count(_ => _.MalwareFindings().Any());
-            var known = Count(await malware.CountPackages(cancel), "malicious package", "malicious packages");
-            output.WriteLine($"Looked up in a list of {known}: {(listed == 0 ? "none in use" : $"{listed} in use")}");
+            await ReportLookups(
+                measurer,
+                all
+                    .Where(_ => _.Ecosystem == measurer.Ecosystem)
+                    .ToList(),
+                cancel);
         }
 
-        if (owners != null && all.Count > 0)
-        {
-            var sharing = all.Count(_ => _.Release.Findings.Any(finding => finding.Rule == "PC116"));
-            var known = await owners.CountOwners(cancel);
-            var found = known == 0
-                ? "none"
-                : sharing == 0
-                    ? $"{known}, none with a package in use"
-                    : $"{known}. Packages in use that share one: {sharing}";
-            output.WriteLine($"Owners of listed packages still on nuget.org: {found}");
-        }
-
-        // Everything in use has been looked up by now, so an exemption nothing met is one nothing needs
-        if (exemptions != null)
-        {
-            if (exemptions.Used.Count > 0)
-            {
-                output.WriteLine($"Malware reports set aside: {string.Join(", ", exemptions.Used)}");
-            }
-
-            if (exemptions.Unused.Count > 0)
-            {
-                output.WriteLine($"Set aside, and naming nothing in use: {string.Join(", ", exemptions.Unused)}");
-            }
-        }
+        ReportExemptions(
+            measurers
+                .Values
+                .Select(_ => _.Exemptions)
+                .OfType<MalwareExemptions>()
+                .ToList());
 
         WriteSummary(all, options.Verbose);
 
@@ -126,8 +142,8 @@ class Runner(
         if (options.Snapshot != null)
         {
             var usedBy = repositories
-                .SelectMany(repository => repository.Packages.Select(_ => (measures[Key(_)].Id, repository.Name)))
-                .GroupBy(_ => _.Id, StringComparer.OrdinalIgnoreCase)
+                .SelectMany(repository => repository.Packages.Select(_ => (Title: measures[Key(_)].Title(), repository.Name)))
+                .GroupBy(_ => _.Title, EcosystemText.TitleComparer)
                 .ToDictionary(
                     _ => _.Key,
                     IReadOnlyList<string> (_) => _
@@ -135,7 +151,12 @@ class Runner(
                         .Distinct(StringComparer.OrdinalIgnoreCase)
                         .Order(StringComparer.OrdinalIgnoreCase)
                         .ToList(),
-                    StringComparer.OrdinalIgnoreCase);
+                    EcosystemText.TitleComparer);
+            foreach (var repository in repositories)
+            {
+                WriteNotes(repository);
+            }
+
             var result = await SnapshotStore.Compare(options.Snapshot, SnapshotRenderer.Render(all, usedBy), options.Accept, cancel);
             differs = Report(Path.GetFileName(result.Path), result, options.Strict);
         }
@@ -147,6 +168,8 @@ class Runner(
                 {
                     output.WriteLine($"{repository.Name}: version of {id} could not be worked out, so it was not measured");
                 }
+
+                WriteNotes(repository);
 
                 if (repository.Packages.Count == 0)
                 {
@@ -163,6 +186,85 @@ class Runner(
         var malicious = ReportMalware(all);
         var young = options.Cooldown is { } days && ReportCooldown(all, days);
         return differs || malicious || young ? 1 : 0;
+    }
+
+    Measurer Create(PackageSource source, Options options)
+    {
+        var malware = source.Malware;
+        var exemptions = malware == null || options.IgnoreMalwareReports.Count == 0
+            ? null
+            : new MalwareExemptions(malware, options.IgnoreMalwareReports);
+        // Built over the exemptions, so that a report set aside counts against no owner either
+        var owners = malware == null || options.NoMalwareOwners
+            ? null
+            : source.Owners?.Invoke(exemptions ?? malware);
+        var checker = new PackageChecker(source.Feed, cache, time, host, exemptions ?? malware, owners, options.NoOwnerSearch ? null : source.OwnerSearch);
+        return new(source, checker, exemptions, owners);
+    }
+
+    // Said so that a run that found nothing can be told from a run that looked nothing up
+    async Task ReportLookups(Measurer measurer, List<PackageMeasure> measures, Cancel cancel)
+    {
+        var isNpm = measurer.Ecosystem == Ecosystem.Npm;
+        var kind = isNpm ? "malicious npm" : "malicious";
+        if (measurer.Source.Malware is { } malware)
+        {
+            var listed = measures.Count(_ => _.MalwareFindings().Any());
+            var known = Count(await malware.CountPackages(cancel), $"{kind} package", $"{kind} packages");
+            output.WriteLine($"Looked up in a list of {known}: {(listed == 0 ? "none in use" : $"{listed} in use")}");
+        }
+
+        if (measurer.Owners is { } owners)
+        {
+            var sharing = measures.Count(_ => _.Release.Findings.Any(finding => finding.Rule == "PC116"));
+            var known = await owners.CountOwners(cancel);
+            var found = known == 0
+                ? "none"
+                : sharing == 0
+                    ? $"{known}, none with a package in use"
+                    : $"{known}. Packages in use that share one: {sharing}";
+            // Of the npm packages on the list, only those that owners of packages in use have are known
+            output.WriteLine($"{(isNpm ? "Owners of npm packages in use who also own a listed one" : "Owners of listed packages still on nuget.org")}: {found}");
+        }
+    }
+
+    // Everything in use has been looked up by now, so an exemption nothing met is one nothing needs. A
+    // report is about one kind of package, so the list of the other kind never meets it.
+    void ReportExemptions(IReadOnlyList<MalwareExemptions> exemptions)
+    {
+        var used = exemptions
+            .SelectMany(_ => _.Used)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (used.Count > 0)
+        {
+            output.WriteLine($"Malware reports set aside: {string.Join(", ", used)}");
+        }
+
+        var unused = exemptions
+            .SelectMany(_ => _.Unused)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Except(used, StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (unused.Count > 0)
+        {
+            output.WriteLine($"Set aside, and naming nothing in use: {string.Join(", ", unused)}");
+        }
+    }
+
+    void WriteNotes(RepositoryPackages repository)
+    {
+        foreach (var note in repository.Notes.Take(noteLimit))
+        {
+            output.WriteLine($"{repository.Name}: {note}");
+        }
+
+        if (repository.Notes.Count > noteLimit)
+        {
+            output.WriteLine($"{repository.Name}: and {repository.Notes.Count - noteLimit} more like these");
+        }
     }
 
     // Everything else a snapshot records can be looked at and accepted. Malware cannot: it is said, and
@@ -183,7 +285,7 @@ class Runner(
         {
             foreach (var finding in measure.MalwareFindings())
             {
-                output.WriteLine($"  {measure.Id} {measure.Version}: {finding.Message}");
+                output.WriteLine($"  {measure.Title()} {measure.Version}: {finding.Message}");
             }
         }
 
@@ -191,8 +293,16 @@ class Runner(
         return true;
     }
 
-    static string Key(UsedPackage package) =>
-        $"{package.Id}/{package.Version}";
+    // nuget.org takes ids that differ only in case for one package, and npm does not
+    static string Key(UsedPackage package)
+    {
+        if (package.Ecosystem == Ecosystem.Npm)
+        {
+            return $"npm:{package.Id}/{package.Version}/{package.Source}";
+        }
+
+        return $"{package.Id}/{package.Version}".ToLowerInvariant();
+    }
 
     static string Count(int count, string one, string many) =>
         $"{count} {(count == 1 ? one : many)}";
@@ -201,7 +311,7 @@ class Runner(
     {
         output.WriteLine();
         output.WriteLine($"Release      {Tally(measures, _ => _.Release.Verdict.ToString(), "Pass", "Hold", "Block", "Unknown")}");
-        output.WriteLine($"Integrity    {Tally(measures, _ => MeasureText.Describe(_.Integrity.Level), "Source linked", "Declared", "None", "Unknown")}");
+        output.WriteLine($"Integrity    {Tally(measures, _ => MeasureText.Describe(_.Integrity.Level), "Attested", "Source linked", "Declared", "None", "Unknown")}");
         output.WriteLine($"Stewardship  {Tally(measures, _ => MeasureText.Describe(_.Stewardship.State), "Active", "Stable", "At risk", "Stalled", "Ended", "Unknown")}");
         output.WriteLine($"Exposure     {Tally(measures, _ => _.Exposure.Level.ToString(), "None", "Low", "Moderate", "High", "Critical", "Unknown")}");
 
@@ -215,7 +325,7 @@ class Runner(
         output.WriteLine(verbose ? "Packages:" : "Needs attention:");
         foreach (var measure in listed)
         {
-            output.WriteLine($"  {measure.Id} {measure.Version}: {measure.Release.Verdict}, {MeasureText.Describe(measure.Integrity.Level)}, {MeasureText.Describe(measure.Stewardship.State)}, {measure.Exposure.Level}");
+            output.WriteLine($"  {measure.Title()} {measure.Version}: {measure.Release.Verdict}, {MeasureText.Describe(measure.Integrity.Level)}, {MeasureText.Describe(measure.Stewardship.State)}, {measure.Exposure.Level}");
             var findings = measure
                 .Release
                 .Findings
@@ -289,7 +399,7 @@ class Runner(
         output.WriteLine($"Published fewer than {days} days ago:");
         foreach (var measure in young)
         {
-            output.WriteLine($"  {measure.Id} {measure.Version} ({measure.Published:yyyy-MM-dd})");
+            output.WriteLine($"  {measure.Title()} {measure.Version} ({measure.Published:yyyy-MM-dd})");
         }
 
         return true;

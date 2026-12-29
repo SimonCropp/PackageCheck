@@ -1,0 +1,53 @@
+﻿{
+  Id: acme-widget,
+  Version: 1.0.0,
+  License: null,
+  Repository: null,
+  Commit: null,
+  PackageTypes: null,
+  Dependencies: [
+    acme-widget-win32,
+    gadget,
+    react,
+    sprocket
+  ],
+  Owners: null,
+  AuthorSigner: null,
+  RepositorySigned: false,
+  BuildHooks: [
+    postinstall script
+  ],
+  BuildActions: null,
+  RuntimeCapabilities: [
+    FileSystem
+  ],
+  ToolCapabilities: [
+    Network,
+    Processes
+  ],
+  NativeBinaries: false,
+  Obfuscated: false,
+  Source: {
+    Assemblies: 0,
+    WithSymbols: 0,
+    SourceLinked: 0,
+    Deterministic: 0,
+    MatchingCommit: 0,
+    SourceLinkRepository: null
+  },
+  Npm: {
+    TrustedPublisher: null,
+    Provenance: null,
+    ProvenanceMissing: false,
+    OutsideDependencies: [
+      from-git (from https://github.com/acme/from-git)
+    ],
+    Ranges: {
+      acme-widget-win32: 1.0.0,
+      gadget: ^1.0.0,
+      react: *,
+      sprocket: ^2.0.0
+    },
+    UnreadCode: false
+  }
+}

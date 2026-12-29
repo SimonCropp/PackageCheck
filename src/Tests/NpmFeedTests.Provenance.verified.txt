@@ -1,0 +1,7 @@
+﻿{
+  intact: https://github.com/acme/widget 0123456 True -> Attested ,
+  aboutAnotherFile: https://github.com/acme/widget 0123456 False -> None PC211: the provenance does not name the file npm has,
+  saysNothing:   False -> None PC211: the provenance does not name the file npm has,
+  cannotBeRead:   False -> None PC211: the provenance does not name the file npm has,
+  lost:    -> Declared PC212: npm lists provenance for this version and does not have it
+}

@@ -1,0 +1,8 @@
+﻿{
+  takenDown: Pass, Declared, Active, None: ,
+  stillThere: Hold, Declared, Active, None: PC114 depends on gadget, some versions of which are listed as malicious (MAL-2025-1),
+  stillThereAndNotAccepted: Pass, Declared, Active, None: ,
+  onlyThatOneAccepted: Block, Declared, Active, None: PC110 depends on gadget, which is listed as malicious (MAL-2025-1),
+  onlyThatOneAcceptedAndGone: Block, Declared, Active, None: PC110 depends on gadget, which is listed as malicious (MAL-2025-1),
+  wholePackageGone: Block, Declared, Active, None: PC110 depends on gadget, which is listed as malicious (MAL-2025-1)
+}

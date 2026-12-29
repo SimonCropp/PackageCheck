@@ -1,0 +1,88 @@
+﻿{
+  before: {
+    Id: @acme/widget,
+    Version: 2.0.0,
+    License: MIT,
+    Repository: https://github.com/acme/widget,
+    Commit: 0123456789abcdef0123456789abcdef01234567,
+    PackageTypes: null,
+    Dependencies: null,
+    Owners: [
+      acme,
+      bob
+    ],
+    AuthorSigner: null,
+    RepositorySigned: false,
+    BuildHooks: null,
+    BuildActions: null,
+    RuntimeCapabilities: null,
+    ToolCapabilities: null,
+    NativeBinaries: false,
+    Obfuscated: false,
+    Source: {
+      Assemblies: 0,
+      WithSymbols: 0,
+      SourceLinked: 0,
+      Deterministic: 0,
+      MatchingCommit: 0,
+      SourceLinkRepository: null
+    },
+    Npm: {
+      TrustedPublisher: null,
+      Provenance: null,
+      ProvenanceMissing: false,
+      OutsideDependencies: null,
+      Ranges: null,
+      UnreadCode: false
+    }
+  },
+  latest: {
+    Id: @acme/widget,
+    Version: 2.1.0,
+    License: MIT,
+    Repository: https://github.com/acme/widget,
+    Commit: 0123456789abcdef0123456789abcdef01234567,
+    PackageTypes: null,
+    Dependencies: null,
+    Owners: [
+      acme,
+      bob,
+      carol
+    ],
+    AuthorSigner: null,
+    RepositorySigned: false,
+    BuildHooks: null,
+    BuildActions: null,
+    RuntimeCapabilities: null,
+    ToolCapabilities: null,
+    NativeBinaries: false,
+    Obfuscated: false,
+    Source: {
+      Assemblies: 0,
+      WithSymbols: 0,
+      SourceLinked: 0,
+      Deterministic: 0,
+      MatchingCommit: 0,
+      SourceLinkRepository: null
+    },
+    Npm: {
+      TrustedPublisher: GitHub Actions,
+      Provenance: {
+        Repository: https://github.com/acme/widget,
+        Commit: 0123456789abcdef0123456789abcdef01234567,
+        NamesPackage: true
+      },
+      ProvenanceMissing: false,
+      OutsideDependencies: null,
+      Ranges: null,
+      UnreadCode: false
+    }
+  },
+  gone: null,
+  Requests: [
+    GET https://registry.npmjs.org/@acme%2fwidget (no token, accepts ),
+    GET https://registry.npmjs.org/@acme/widget/-/widget-2.0.0.tgz (no token, accepts ),
+    GET https://registry.npmjs.org/@acme/widget/-/widget-2.1.0.tgz (no token, accepts ),
+    GET https://registry.npmjs.org/-/npm/v1/attestations/@acme%2fwidget@2.1.0 (no token, accepts )
+  ]
+}

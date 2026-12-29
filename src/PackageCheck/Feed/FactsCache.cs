@@ -7,6 +7,7 @@ namespace PackageCheck;
 public class FactsCache(string directory)
 {
     const string shape = "facts-2";
+    const string npmShape = "facts-npm-1";
 
     static readonly JsonSerializerOptions options = new()
     {
@@ -33,9 +34,12 @@ public class FactsCache(string directory)
     /// </summary>
     public string Directory { get; } = directory;
 
-    public async Task<PackageFacts?> Read(string id, string version, Cancel cancel = default)
+    public Task<PackageFacts?> Read(string id, string version, Cancel cancel = default) =>
+        Read(Ecosystem.NuGet, id, version, cancel);
+
+    public async Task<PackageFacts?> Read(Ecosystem ecosystem, string id, string version, Cancel cancel = default)
     {
-        var path = PathFor(id, version);
+        var path = PathFor(ecosystem, id, version);
         if (!File.Exists(path))
         {
             return null;
@@ -55,7 +59,7 @@ public class FactsCache(string directory)
 
     public async Task Write(PackageFacts facts, Cancel cancel = default)
     {
-        var path = PathFor(facts.Id, facts.Version);
+        var path = PathFor(facts.Npm == null ? Ecosystem.NuGet : Ecosystem.Npm, facts.Id, facts.Version);
         System.IO.Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         // Written beside the target then moved, so a run that is killed never leaves half an entry
         var partial = $"{path}.{Guid.NewGuid():N}.tmp";
@@ -67,6 +71,13 @@ public class FactsCache(string directory)
         File.Move(partial, path, true);
     }
 
-    string PathFor(string id, string version) =>
-        Path.Combine(Directory, shape, id.ToLowerInvariant(), $"{version.ToLowerInvariant()}.json");
+    string PathFor(Ecosystem ecosystem, string id, string version)
+    {
+        if (ecosystem == Ecosystem.Npm)
+        {
+            return Path.Combine(Directory, npmShape, $"{NpmName.FileName(id)}@{NpmName.FileName(version)}.json");
+        }
+
+        return Path.Combine(Directory, shape, id.ToLowerInvariant(), $"{version.ToLowerInvariant()}.json");
+    }
 }

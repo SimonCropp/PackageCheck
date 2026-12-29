@@ -31,14 +31,44 @@ public class PackageChecker(
     IOwnerSearch? ownerSearch = null)
 {
     readonly TimeProvider time = time ?? TimeProvider.System;
-    readonly ConcurrentDictionary<string, Lazy<Task<PackageFacts?>>> facts = new(StringComparer.OrdinalIgnoreCase);
-    readonly ConcurrentDictionary<string, Lazy<Task<PackageMeasure>>> measures = new(StringComparer.OrdinalIgnoreCase);
+    readonly Ecosystem ecosystem = feed.Ecosystem;
+    readonly StringComparer ids = feed.Ecosystem.IdComparer();
+    readonly ConcurrentDictionary<string, Lazy<Task<PackageFacts?>>> facts = new(feed.Ecosystem.IdComparer());
+    readonly ConcurrentDictionary<string, Lazy<Task<PackageMeasure>>> measures = new(feed.Ecosystem.IdComparer());
+
+    /// <summary>
+    /// The same as asking by id and version, except for a package that does not come from the feed. The
+    /// feed can then say nothing about it, unless the file it has under that name is the same one.
+    /// </summary>
+    public async Task<PackageMeasure> Check(UsedPackage package, Cancel cancel = default)
+    {
+        if (package.Source == null ||
+            (package.Hash != null && await feed.HasFile(package.Id, package.Version, package.Hash, cancel)))
+        {
+            return await Check(package.Id, package.Version, cancel);
+        }
+
+        Finding[] elsewhere = [new("PC002", $"the package comes from {package.Source} and not from {ecosystem.Registry()}, so it was not measured")];
+        return new(
+            package.Id,
+            package.Version,
+            new(ReleaseVerdict.Unknown, null, elsewhere),
+            new(IntegrityLevel.Unknown, elsewhere),
+            new(StewardshipState.Unknown, elsewhere),
+            new(ExposureLevel.Unknown, elsewhere))
+        {
+            Ecosystem = ecosystem
+        };
+    }
 
     public Task<PackageMeasure> Check(string id, string version, Cancel cancel = default)
     {
         var normalized = NuGetVersion.Parse(version).ToNormalizedString();
         return measures.GetOrAdd($"{id}/{normalized}", _ => new(() => Measure(id, normalized, cancel))).Value;
     }
+
+    Finding[] NotOnFeed() =>
+        [new("PC001", $"the package is not on {ecosystem.Registry()}")];
 
     async Task<PackageMeasure> Measure(string id, string version, Cancel cancel)
     {
@@ -59,7 +89,7 @@ public class PackageChecker(
             return Malicious(version, versions, naming, true);
         }
 
-        // nuget.org deletes a package outright for little else. One that is gone and has reports against
+        // A registry deletes a package outright for little else. One that is gone and has reports against
         // it is taken as malicious, whichever of its versions the reports go on to name.
         if (versions.Count == 0 && reports.Count > 0)
         {
@@ -71,14 +101,14 @@ public class PackageChecker(
         var name = currentFacts?.Id ?? id;
         if (versions.Count == 0)
         {
-            Finding[] notOnFeed = [new("PC001", "the package is not on nuget.org")];
+            var notOnFeed = NotOnFeed();
             List<Finding> findings = [.. notOnFeed];
             if (setAside.Count > 0)
             {
                 findings.Insert(0, MalwareRules.SetAside(setAside, version));
             }
 
-            // Most packages found to be malicious are deleted from nuget.org outright, so how the id is
+            // Most packages found to be malicious are deleted from the registry outright, so how the id is
             // spelled is judged even when there is nothing else left to judge
             var verdict = ReleaseVerdict.Unknown;
             if (IdRules.Evaluate(id) is { } spelling)
@@ -95,6 +125,7 @@ public class PackageChecker(
                 new(StewardshipState.Unknown, notOnFeed),
                 new(ExposureLevel.Unknown, notOnFeed))
             {
+                Ecosystem = ecosystem,
                 Facts = currentFacts
             };
         }
@@ -115,6 +146,7 @@ public class PackageChecker(
         var release = ReleaseRules.Evaluate(
             new(version)
             {
+                Ecosystem = ecosystem,
                 Id = id,
                 Current = current,
                 Previous = previous,
@@ -138,8 +170,9 @@ public class PackageChecker(
             release,
             integrity,
             StewardshipRules.Evaluate(versions, time.GetUtcNow(), repository, state),
-            ExposureRules.Evaluate(current, versions))
+            ExposureRules.Evaluate(current, versions, ecosystem))
         {
+            Ecosystem = ecosystem,
             Facts = currentFacts,
             Published = current?.Published
         };
@@ -153,7 +186,7 @@ public class PackageChecker(
         var exposure = MalwareRules.Exposure(reports);
         if (versions.Count == 0)
         {
-            Finding[] notOnFeed = [new("PC001", "the package is not on nuget.org")];
+            var notOnFeed = NotOnFeed();
             List<Finding> findings = [MalwareRules.Release(reports, namesVersion), .. notOnFeed];
             if (IdRules.Evaluate(name) is { } spelling)
             {
@@ -166,13 +199,17 @@ public class PackageChecker(
                 new(ReleaseVerdict.Block, null, findings),
                 MalwareRules.Integrity(),
                 new(StewardshipState.Unknown, notOnFeed),
-                exposure);
+                exposure)
+            {
+                Ecosystem = ecosystem
+            };
         }
 
         var current = versions.FirstOrDefault(_ => NuGetVersion.Parse(_.Version) == NuGetVersion.Parse(version));
         var release = ReleaseRules.Evaluate(
             new(version)
             {
+                Ecosystem = ecosystem,
                 Id = name,
                 Current = current,
                 Malicious = reports
@@ -185,6 +222,7 @@ public class PackageChecker(
             StewardshipRules.Evaluate(versions, time.GetUtcNow()),
             exposure)
         {
+            Ecosystem = ecosystem,
             Published = current?.Published
         };
     }
@@ -214,7 +252,14 @@ public class PackageChecker(
             if (reports.Count > 0)
             {
                 var versions = await feed.GetVersions(dependency, cancel);
-                every = versions.All(_ => reports.Any(report => report.Covers(_.Version)));
+                if (packageFacts.Npm is { } npm)
+                {
+                    (reports, every) = Within(NpmRange.Parse(npm.Ranges.GetValueOrDefault(dependency)), versions, reports);
+                }
+                else
+                {
+                    every = versions.All(_ => reports.Any(report => report.Covers(_.Version)));
+                }
             }
 
             result.Add(
@@ -229,7 +274,31 @@ public class PackageChecker(
         return result;
     }
 
-    // The owners are the ones nuget.org wrote into the package when it was published. The package's own
+    // A package that half of everything on npm depends on can have been taken over for a day, years ago. npm
+    // takes the versions made that day down and leaves the package. So what counts is only what installing
+    // the dependency could still give: a version that is there, and that the package asking for it accepts.
+    static (List<MalwareReport> Reports, bool Every) Within(NpmRange range, IReadOnlyList<VersionInfo> versions, List<MalwareReport> reports)
+    {
+        var accepted = versions
+            .Where(_ => range.Covers(NuGetVersion.Parse(_.Version)))
+            .ToList();
+        if (accepted.Count > 0)
+        {
+            var naming = reports
+                .Where(report => accepted.Any(_ => report.Covers(_.Version)))
+                .ToList();
+            return (naming, naming.Count > 0 && accepted.All(_ => naming.Any(report => report.Covers(_.Version))));
+        }
+
+        // Nothing it accepts is left. When a report says what became of that, it was asking for malware.
+        var gone = reports
+            .Where(_ => _.CoversEveryVersion() ||
+                        _.Versions.Any(version => NuGetVersion.TryParse(version, out var parsed) && range.Covers(parsed)))
+            .ToList();
+        return (gone, gone.Count > 0);
+    }
+
+    // The owners are the ones the registry wrote down when the package was published. The package's own
     // reports are left out: those are said by the findings about the package itself.
     async Task<IReadOnlyList<SharedOwner>> SharedOwners(PackageFacts? packageFacts, Cancel cancel)
     {
@@ -242,7 +311,7 @@ public class PackageChecker(
         foreach (var owner in packageFacts.Owners)
         {
             var listed = (await malwareOwners.GetListed(owner, cancel))
-                .Where(_ => !string.Equals(_.Id, packageFacts.Id, StringComparison.OrdinalIgnoreCase))
+                .Where(_ => !ids.Equals(_.Id, packageFacts.Id))
                 .ToList();
             if (listed.Count > 0)
             {
@@ -258,7 +327,11 @@ public class PackageChecker(
     // package named. The nearest such package is the one the name claims.
     async Task<Outsider?> FindOutsider(PackageFacts? packageFacts, Cancel cancel)
     {
-        if (ownerSearch == null || packageFacts == null || packageFacts.Owners.Count == 0)
+        // On npm a package that belongs with others is in their scope, and nobody else can publish there
+        if (ecosystem == Ecosystem.Npm ||
+            ownerSearch == null ||
+            packageFacts == null ||
+            packageFacts.Owners.Count == 0)
         {
             return null;
         }
@@ -370,7 +443,7 @@ public class PackageChecker(
         }
 
         var result = new List<NewDependency>();
-        foreach (var dependency in current.Dependencies.Except(previous.Dependencies, StringComparer.OrdinalIgnoreCase))
+        foreach (var dependency in current.Dependencies.Except(previous.Dependencies, ids))
         {
             var versions = await feed.GetVersions(dependency, cancel);
             result.Add(new(dependency, versions.Count > 0, versions.Min(_ => _.Published)));
@@ -384,19 +457,14 @@ public class PackageChecker(
 
     async Task<PackageFacts?> ReadFacts(string id, string version, Cancel cancel)
     {
-        if (cache != null && await cache.Read(id, version, cancel) is { } cached)
+        if (cache != null && await cache.Read(ecosystem, id, version, cancel) is { } cached)
         {
             return cached;
         }
 
-        await using var package = await feed.OpenPackage(id, version, cancel);
-        if (package == null)
-        {
-            return null;
-        }
-
-        var read = await PackageInspector.Inspect(package, () => feed.OpenSymbols(id, version, cancel), cancel);
-        if (cache != null)
+        var read = await feed.ReadFacts(id, version, cancel);
+        // What npm could not find may only have been slow to get there, and what is kept is kept for good
+        if (cache != null && read is {Npm: not {ProvenanceMissing: true}})
         {
             await cache.Write(read, cancel);
         }

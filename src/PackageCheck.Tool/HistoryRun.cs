@@ -8,6 +8,8 @@ class HistoryRun(IPackageFeed feed, PackageChecker checker, TextWriter output)
 {
     const long sizeLimit = 25 * 1024 * 1024;
 
+    readonly StringComparer ids = feed.Ecosystem.IdComparer();
+
     // Findings that hold for the package whatever the release did: how its id is spelled, who it claims
     // to be from, what the malware list says of it, and where the version stands on the feed today
     static readonly string[] standing = ["PC106", "PC107", "PC108", "PC109", "PC110", "PC114", "PC115", "PC116", "PC117", "PC151", "PC152", "PC153"];
@@ -15,7 +17,9 @@ class HistoryRun(IPackageFeed feed, PackageChecker checker, TextWriter output)
     public async Task<int> Run(IReadOnlyList<UsedPackage> used, int count, Cancel cancel)
     {
         var packages = used
-            .GroupBy(_ => _.Id, StringComparer.OrdinalIgnoreCase)
+            // One that comes from elsewhere is only in name the package the feed has
+            .Where(_ => _.Source == null)
+            .GroupBy(_ => _.Id, ids)
             .Select(_ => (Id: _.Key, Version: _.Max(package => NuGetVersion.Parse(package.Version))!))
             .ToList();
         var measures = new ConcurrentBag<PackageMeasure>();
@@ -76,19 +80,24 @@ class HistoryRun(IPackageFeed feed, PackageChecker checker, TextWriter output)
             .ToList();
         var packages = compared
             .Select(_ => _.Id)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Distinct(ids)
             .Count();
         var held = compared
             .Where(_ => Changes(_).Any())
             .ToList();
 
         output.WriteLine();
+        if (feed.Ecosystem == Ecosystem.Npm)
+        {
+            output.WriteLine("npm packages");
+        }
+
         output.WriteLine($"{compared.Count} releases of {packages} packages, each compared with the release before it");
         output.WriteLine($"{measures.Count - compared.Count} more had no earlier release to compare with");
         output.WriteLine();
         output.WriteLine($"Held or blocked for what the release changed: {held.Count} of {compared.Count} ({Percent(held.Count, compared.Count)})");
         output.WriteLine($"  of which blocked: {held.Count(_ => _.Release.Verdict == ReleaseVerdict.Block)}");
-        output.WriteLine($"Packages with at least one such release: {held.Select(_ => _.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count()} of {packages}");
+        output.WriteLine($"Packages with at least one such release: {held.Select(_ => _.Id).Distinct(ids).Count()} of {packages}");
 
         output.WriteLine();
         output.WriteLine("Rule   Releases  Packages");
@@ -99,13 +108,13 @@ class HistoryRun(IPackageFeed feed, PackageChecker checker, TextWriter output)
         foreach (var rule in rules)
         {
             var kind = standing.Contains(rule.Key) ? "  (standing, not a change)" : rule.First().Finding.IsNote ? "  (note)" : "";
-            var ids = rule
+            var named = rule
                 .Select(_ => _.Id)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Distinct(ids)
                 .Count();
             // A release can carry one rule twice (two new dependencies), and is counted once
             var releases = compared.Count(measure => measure.Release.Findings.Any(_ => _.Rule == rule.Key));
-            output.WriteLine($"{rule.Key}  {releases,8}  {ids,8}{kind}");
+            output.WriteLine($"{rule.Key}  {releases,8}  {named,8}{kind}");
         }
 
         if (held.Count > 0)

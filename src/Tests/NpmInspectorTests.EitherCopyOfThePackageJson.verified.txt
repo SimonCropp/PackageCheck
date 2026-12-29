@@ -1,0 +1,20 @@
+﻿{
+  BuildHooks: [
+    postinstall script,
+    preinstall script
+  ],
+  BuildActions: [
+    download files
+  ],
+  ToolCapabilities: [
+    Network
+  ],
+  Dependencies: [
+    gadget,
+    sprocket
+  ],
+  Ranges: {
+    gadget: ^2.0.0 || ^1.0.0,
+    sprocket: *
+  }
+}

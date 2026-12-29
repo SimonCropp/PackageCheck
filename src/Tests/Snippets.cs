@@ -36,6 +36,31 @@ public class Snippets
         #endregion
     }
 
+    // Asks npm and the malware list for real, the first time for a file of over two hundred megabytes
+    [Test]
+    [Explicit]
+    public async Task CheckAnNpmPackage()
+    {
+        #region CheckAnNpmPackage
+
+        var directory = FactsCache.DefaultDirectory;
+        using var feed = new NpmFeed(directory);
+        using var malware = new NpmMalwareList(directory);
+        var owners = new NpmMalwareOwners(malware, feed);
+        var checker = new PackageChecker(
+            feed,
+            FactsCache.Default,
+            malware: malware,
+            malwareOwners: owners,
+            ownerSearch: feed);
+
+        var measure = await checker.Check("vite", "8.4.6");
+
+        #endregion
+
+        Console.WriteLine(measure.Release.Verdict);
+    }
+
     const string quietSource = "public class Widget { public int Add(int left, int right) => left + right; }";
 
     static byte[] Package(string id, string version) =>

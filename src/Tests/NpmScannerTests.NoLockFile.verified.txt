@@ -1,0 +1,14 @@
+﻿{
+  asked:
+from-git 0.0.0 from https://github.com/acme/from-git
+widget 1.4.2
+note: package.json has no lock file that says which versions it gets, so these were not measured: widget, alias, @acme/tool
+note: packages/local/package.json has no lock file that says which versions it gets, so these were not measured: widget
+note: samples/many/package.json has no lock file that says which versions it gets, so these were not measured: a, b, c, d, e and 2 more,
+  transitive:
+from-git 0.0.0 from https://github.com/acme/from-git
+widget 1.4.2
+note: package.json has no lock file that says which versions it gets, so these were not measured: widget, alias, @acme/tool
+note: packages/local/package.json has no lock file that says which versions it gets, so these were not measured: widget
+note: samples/many/package.json has no lock file that says which versions it gets, so these were not measured: a, b, c, d, e and 2 more
+}

@@ -6,12 +6,17 @@ namespace PackageCheck;
 public interface IPackageFeed
 {
     /// <summary>
+    /// The kind of package the feed has.
+    /// </summary>
+    Ecosystem Ecosystem => Ecosystem.NuGet;
+
+    /// <summary>
     /// Every version the feed has of a package, lowest first. Empty when the feed has no such package.
     /// </summary>
     Task<IReadOnlyList<VersionInfo>> GetVersions(string id, Cancel cancel = default);
 
     /// <summary>
-    /// A seekable stream over the .nupkg, or null when the feed does not have it.
+    /// A seekable stream over the package file, or null when the feed does not have it.
     /// </summary>
     Task<Stream?> OpenPackage(string id, string version, Cancel cancel = default);
 
@@ -22,12 +27,12 @@ public interface IPackageFeed
     Task<string?> GetRepository(string id, string version, Cancel cancel = default);
 
     /// <summary>
-    /// The size of the .nupkg in bytes, or null when the feed does not have it or does not say.
+    /// The size of the package file in bytes, or null when the feed does not have it or does not say.
     /// </summary>
     Task<long?> GetPackageSize(string id, string version, Cancel cancel = default);
 
     /// <summary>
-    /// A seekable stream over the .snupkg, or null when none was published.
+    /// A seekable stream over the symbols published beside the package, or null when none were.
     /// </summary>
     Task<Stream?> OpenSymbols(string id, string version, Cancel cancel = default);
 
@@ -36,6 +41,27 @@ public interface IPackageFeed
     /// such package.
     /// </summary>
     Task<PackageOwners?> GetOwners(string id, Cancel cancel = default);
+
+    /// <summary>
+    /// Reads one version and reports what is in it, or null when the feed does not have it.
+    /// </summary>
+    async Task<PackageFacts?> ReadFacts(string id, string version, Cancel cancel = default)
+    {
+        await using var package = await OpenPackage(id, version, cancel);
+        if (package == null)
+        {
+            return null;
+        }
+
+        return await PackageInspector.Inspect(package, () => OpenSymbols(id, version, cancel), cancel);
+    }
+
+    /// <summary>
+    /// Whether the feed's file for a version is the one with a given hash, written as "algorithm-base64". False when
+    /// the feed cannot tell without fetching the file.
+    /// </summary>
+    Task<bool> HasFile(string id, string version, string hash, Cancel cancel = default) =>
+        Task.FromResult(false);
 }
 
 /// <summary>

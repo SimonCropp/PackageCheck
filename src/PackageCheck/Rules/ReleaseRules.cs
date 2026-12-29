@@ -11,6 +11,8 @@ record Outsider(string Root, IReadOnlyList<string> Owners);
 
 record ReleaseInput(string Version)
 {
+    public Ecosystem Ecosystem { get; init; }
+
     /// <summary>
     /// The id as the consuming project spells it.
     /// </summary>
@@ -121,6 +123,7 @@ static class ReleaseRules
 
     public static ReleaseCheck Evaluate(ReleaseInput input)
     {
+        var registry = input.Ecosystem.Registry();
         var findings = new List<Finding>();
         var blocked = false;
         var publisherChanged = false;
@@ -128,6 +131,9 @@ static class ReleaseRules
 
         void Hold(string rule, string message) =>
             findings.Add(new(rule, message));
+
+        string Describe(IEnumerable<Capability> capabilities) =>
+            DescribeAll(capabilities, input.Ecosystem);
 
         void Note(string rule, string message) =>
             findings.Add(
@@ -178,7 +184,7 @@ static class ReleaseRules
         if (current == null)
         {
             blocked = true;
-            Hold("PC152", "this version is not on nuget.org, though the package is");
+            Hold("PC152", $"this version is not on {registry}, though the package is");
         }
         else
         {
@@ -234,7 +240,9 @@ static class ReleaseRules
 
         // A standing fact, not a change: the name claims a publisher that the package does not come from.
         // nuget.org reserves the prefix now, but packages published before it did keep their ids.
-        if (facts.Id.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase) &&
+        // npm has no names like these: what goes ahead of the slash belongs to one publisher.
+        if (input.Ecosystem == Ecosystem.NuGet &&
+            facts.Id.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase) &&
             facts.Owners.Count > 0 &&
             !facts.Owners.Contains("Microsoft", StringComparer.OrdinalIgnoreCase) &&
             (facts.AuthorSigner == null || !facts.AuthorSigner.Contains("Microsoft", StringComparison.OrdinalIgnoreCase)))
@@ -319,25 +327,38 @@ static class ReleaseRules
             Hold("PC142", $"source repository changed {since}: was {previous.Repository}, now {facts.Repository}");
         }
 
+        // The build service that npm was told to expect, which a stolen password or token does not get
+        // around. A release that comes some other way is what a takeover looks like from here.
+        if (previous.Npm?.TrustedPublisher is { } trusted &&
+            facts.Npm?.TrustedPublisher != trusted)
+        {
+            publisherChanged = true;
+            Hold(
+                "PC143",
+                facts.Npm?.TrustedPublisher is { } other
+                    ? $"trusted publisher changed {since}: was {trusted}, now {other}"
+                    : $"no longer published by its trusted publisher {since}: was {trusted}, now an account");
+        }
+
         var hooksAdded = facts.BuildHooks.Except(previous.BuildHooks).ToList();
         if (hooksAdded.Count > 0)
         {
             executionChanged = true;
-            Hold("PC111", $"build-time code added {since}: {Join(hooksAdded)}");
+            Hold("PC111", $"{CapabilityRules.BuildTime(input.Ecosystem)} added {since}: {Join(hooksAdded)}");
         }
 
         var actionsAdded = facts.BuildActions.Except(previous.BuildActions).ToList();
         if (actionsAdded.Count > 0)
         {
             executionChanged = true;
-            Hold("PC112", $"build files can now {Join(actionsAdded)} ({since})");
+            Hold("PC112", $"{CapabilityRules.BuildFiles(input.Ecosystem)} can now {Join(actionsAdded)} ({since})");
         }
 
         var toolsAdded = facts.ToolCapabilities.Except(previous.ToolCapabilities).Where(gated.Contains).ToList();
         if (toolsAdded.Count > 0)
         {
             executionChanged = true;
-            Hold("PC113", $"tools and build code can now {Describe(toolsAdded)} ({since})");
+            Hold("PC113", $"{CapabilityRules.Tools(input.Ecosystem)} can now {Describe(toolsAdded)} ({since})");
         }
 
         var breaking = IsBreakingStep(previous.Version, facts.Version);
@@ -374,24 +395,50 @@ static class ReleaseRules
             Hold("PC123", $"code is obfuscated, and was not in {previous.Version}");
         }
 
+        var young = new List<string>();
         foreach (var dependency in input.NewDependencies.OrderBy(_ => _.Id, StringComparer.OrdinalIgnoreCase))
         {
             if (!dependency.OnFeed)
             {
                 executionChanged = true;
-                Hold("PC132", $"new dependency {dependency.Id} is not on nuget.org");
+                Hold("PC132", $"new dependency {dependency.Id} is not on {registry}");
             }
             else if (current?.Published is { } published &&
                      dependency.FirstPublished is { } first &&
                      published - first < youngDependency)
             {
-                executionChanged = true;
-                Hold("PC131", $"new dependency {dependency.Id} first appeared less than 30 days before this release");
+                young.Add(dependency.Id);
             }
             else
             {
                 Note("PC130", $"new dependency {since}: {dependency.Id}");
             }
+        }
+
+        if (young.Count > 0)
+        {
+            executionChanged = true;
+        }
+
+        // An npm package with native code has a package of its own for each platform, and they arrive
+        // twenty at a time. What they depend on is all named in the snapshot.
+        if (input.Ecosystem == Ecosystem.Npm && young.Count > 3)
+        {
+            Hold("PC131", $"new dependencies first appeared less than 30 days before this release: {Join(young.Take(3))} and {young.Count - 3} more");
+        }
+        else
+        {
+            foreach (var id in young)
+            {
+                Hold("PC131", $"new dependency {id} first appeared less than 30 days before this release");
+            }
+        }
+
+        // Whoever holds the other end can change what it gives at any time, and npm looks at none of it
+        foreach (var outside in (facts.Npm?.OutsideDependencies ?? []).Except(previous.Npm?.OutsideDependencies ?? []))
+        {
+            executionChanged = true;
+            Hold("PC132", $"new dependency {outside} is not fetched from {registry}");
         }
 
         if (IntegrityRules.Rank(input.Integrity) < IntegrityRules.Rank(input.PreviousIntegrity))
@@ -430,8 +477,8 @@ static class ReleaseRules
         return current.Major == 0 && previous.Minor != current.Minor;
     }
 
-    static string Describe(IEnumerable<Capability> capabilities) =>
-        Join(capabilities.Order().Select(CapabilityRules.Describe));
+    static string DescribeAll(IEnumerable<Capability> capabilities, Ecosystem ecosystem) =>
+        Join(capabilities.Order().Select(_ => CapabilityRules.Describe(_, ecosystem)));
 
     static string Join(IEnumerable<string> values) =>
         string.Join(", ", values);

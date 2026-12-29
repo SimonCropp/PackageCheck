@@ -1,0 +1,35 @@
+﻿{
+  few: [
+    {
+      Rule: PC131,
+      Message: new dependency a first appeared less than 30 days before this release,
+      IsNote: false
+    },
+    {
+      Rule: PC131,
+      Message: new dependency b first appeared less than 30 days before this release,
+      IsNote: false
+    }
+  ],
+  many: [
+    {
+      Rule: PC131,
+      Message: new dependencies first appeared less than 30 days before this release: a, b, c and 2 more,
+      IsNote: false
+    }
+  ],
+  notOnNpm: [
+    {
+      Rule: PC132,
+      Message: new dependency gone is not on npm,
+      IsNote: false
+    }
+  ],
+  fromElsewhere: [
+    {
+      Rule: PC132,
+      Message: new dependency new (from https://github.com/acme/new) is not fetched from npm,
+      IsNote: false
+    }
+  ]
+}

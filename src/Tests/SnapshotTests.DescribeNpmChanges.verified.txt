@@ -1,0 +1,13 @@
+﻿{
+  first: [
+    3 packages measured
+  ],
+  changes: [
+    Acme.Widget: no longer present,
+    npm: @acme/widget: new (Pass, Source linked, Active, None),
+    npm: jquery:,
+      + Code that could not be read: yes,
+    npm: jQuery: new (Pass, Source linked, Active, None),
+    Publishers trusted: no longer present
+  ]
+}

@@ -11,6 +11,7 @@ public static class MeasureText
             IntegrityLevel.None => "None",
             IntegrityLevel.Declared => "Declared",
             IntegrityLevel.SourceLinked => "Source linked",
+            IntegrityLevel.Attested => "Attested",
             _ => "Unknown"
         };
 

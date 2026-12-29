@@ -51,11 +51,17 @@ public class RunnerTests
         ISourceHost? host = null,
         IMalwareList? malware = null,
         FactsCache? cache = null,
-        IOwnerSearch? ownerSearch = null)
+        IOwnerSearch? ownerSearch = null,
+        IReadOnlyList<PackageSource>? more = null)
     {
         var output = new StringWriter();
-        var runner = new Runner(feed, cache, output, new FixedTime(now), host, malware, ownerSearch);
-        var exit = await runner.Run(options with { Paths = [directory.Path] });
+        var time = new FixedTime(now);
+        var source = new PackageSource(feed, malware, _ => new MalwareOwners(_, feed, cache?.Directory, time), ownerSearch);
+        var runner = new Runner([source, .. more ?? []], cache, output, time, host);
+        var exit = await runner.Run(options with
+        {
+            Paths = [directory.Path]
+        });
         return new(exit, output.ToString().Replace(directory.Path, "{root}").Replace('\\', '/'));
     }
 
@@ -531,5 +537,137 @@ public class RunnerTests
         var exception = Assert.Throws<ArgumentException>(() => Options.Parse(arguments));
         await Verify(exception.Message)
             .UseParameters(string.Join(" ", arguments));
+    }
+
+    static FakeNpm Npm() =>
+        new FakeNpm()
+            .Add(
+                "widget",
+                new NpmRelease("1.0.0", now.AddDays(-90))
+                {
+                    TrustedPublisher = "github",
+                    Provenance = "https://github.com/acme/widget"
+                },
+                new NpmRelease("1.0.1", now.AddDays(-2))
+                {
+                    Files = [("index.js", "fetch('https://example.com');")]
+                })
+            .Add("gadget", new NpmRelease("2.0.0", now.AddDays(-90))
+            {
+                Owners = ["mallory"]
+            })
+            .Search("acme", ("widget", ["acme"]))
+            .Search("mallory", ("gadget", ["mallory"]), ("evil", ["mallory"]));
+
+    static void AddNpm(TempDirectory directory, string name, string widget)
+    {
+        directory.AddRepository(name);
+        directory.Write($"{name}/web/package.json", """{ "dependencies": { "widget": "^1.0.0", "gadget": "^2.0.0" } }""");
+        directory.Write(
+            $"{name}/web/package-lock.json",
+            $$"""
+              {
+                "lockfileVersion": 3,
+                "packages": {
+                  "": {},
+                  "node_modules/widget": { "version": "{{widget}}" },
+                  "node_modules/gadget": { "version": "2.0.0" }
+                }
+              }
+              """);
+        directory.Write($"{name}/example/package.json", """{ "dependencies": { "unlocked": "^1.0.0" } }""");
+    }
+
+    // What happens when an option is left out is as much a part of it as what it does
+    [Test]
+    public async Task EveryOptionStatesItsDefault()
+    {
+        var options = Options
+            .Usage
+            .Split("\n\n")
+            .Single(_ => _.StartsWith("--accept"))
+            .Split("\n--")
+            .Where(_ => !_.StartsWith("help "));
+        foreach (var option in options)
+        {
+            await Assert.That(option).Contains("Default: ");
+        }
+    }
+
+    // A repository with both kinds has both in one snapshot
+    [Test]
+    public async Task BothKindsOfPackage()
+    {
+        using var directory = new TempDirectory();
+        AddRepository(directory, "Alpha", """<PackageVersion Include="Acme.Widget" Version="1.1.0" />""");
+        AddNpm(directory, "Alpha", "1.0.0");
+        using var npm = Npm().Feed();
+        var npmMalware = new FakeMalwareList().Add("MAL-2025-1", "evil").Add("MAL-2025-2", "elsewhere");
+        PackageSource[] more = [new(npm, npmMalware, _ => new NpmMalwareOwners(_, npm), npm)];
+        var malware = new FakeMalwareList().Add("MAL-2024-1", "Acme.Listed");
+
+        var accepted = await Run(directory, Feed(), new()
+        {
+            Accept = true
+        }, malware: malware, more: more);
+        AddNpm(directory, "Alpha", "1.0.1");
+        var changed = await Run(directory, Feed(), new()
+        {
+            Cooldown = 7
+        }, malware: malware, more: more);
+        // One report is in one list or the other, and is met in only one
+        var setAside = await Run(directory, Feed(), new()
+        {
+            IgnoreMalwareReports = ["MAL-2025-1", "MAL-2030-1"]
+        }, malware: malware, more: more);
+        var spanning = await Run(directory, Feed(), new()
+        {
+            Snapshot = Path.Combine(directory.Path, "all.verified.md"),
+            Accept = true
+        }, more: more);
+
+        await Verify(
+                new
+                {
+                    accepted,
+                    changed,
+                    setAside,
+                    spanning
+                })
+            .AppendContentAsFile(await File.ReadAllTextAsync(Path.Combine(directory.Path, "Alpha", SnapshotStore.DefaultFileName)), "md", "Alpha");
+    }
+
+    // Two hundred megabytes of malware reports are not fetched for a repository that has no use for them
+    [Test]
+    public async Task NothingIsAskedOfNpmWithoutNpmPackages()
+    {
+        using var directory = new TempDirectory();
+        AddRepository(directory, "Alpha", """<PackageVersion Include="Acme.Widget" Version="1.1.0" />""");
+        var fake = Npm();
+        using var npm = fake.Feed();
+        PackageSource[] more = [new(npm, new FailingMalwareList("asked for"), _ => new NpmMalwareOwners(_, npm), npm)];
+
+        var result = await Run(directory, Feed(), new()
+        {
+            Accept = true
+        }, more: more);
+
+        await Assert.That(result.Exit).IsEqualTo(0);
+        await Assert.That(result.Output).DoesNotContain("npm");
+        await Assert.That(fake.Http.Requests.Count).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task HistoryOfBothKinds()
+    {
+        using var directory = new TempDirectory();
+        AddRepository(directory, "Alpha", """<PackageVersion Include="Acme.Gadget" Version="3.0.1" />""");
+        AddNpm(directory, "Alpha", "1.0.1");
+        using var npm = Npm().Feed();
+
+        await Verify(await Run(directory, Feed(), new()
+        {
+            History = 5
+        }, more: [new(npm)]));
     }
 }

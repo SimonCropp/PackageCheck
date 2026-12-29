@@ -1,0 +1,13 @@
+﻿{
+  six:
+from-git 0.0.0 from https://github.com/acme/from-git
+gadget 2.3.0
+widget 1.4.2
+note: package.json asks for packages its lock file does not have, so these were not measured: @acme/tool
+note: packages/local/package.json asks for packages its lock file does not have, so these were not measured: widget,
+  five:
+@acme/tool 3.1.7
+from-git 4.0.0 from https://github.com/acme/from-git
+gadget 2.3.0
+widget 1.4.2
+}

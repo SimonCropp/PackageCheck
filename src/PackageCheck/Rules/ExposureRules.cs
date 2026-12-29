@@ -5,11 +5,11 @@ namespace PackageCheck;
 /// </summary>
 static class ExposureRules
 {
-    public static Exposure Evaluate(VersionInfo? current, IReadOnlyList<VersionInfo> versions)
+    public static Exposure Evaluate(VersionInfo? current, IReadOnlyList<VersionInfo> versions, Ecosystem ecosystem = Ecosystem.NuGet)
     {
         if (current == null)
         {
-            return new(ExposureLevel.Unknown, [new("PC400", "this version is not on nuget.org, so its advisories are not known")]);
+            return new(ExposureLevel.Unknown, [new("PC400", $"this version is not on {ecosystem.Registry()}, so its advisories are not known")]);
         }
 
         if (current.Advisories.Count == 0)

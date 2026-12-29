@@ -100,7 +100,11 @@ class FakeHttp :
         var url = request.RequestUri!.AbsoluteUri;
         var authorization = request.Headers.Authorization == null ? "no token" : "token";
         var held = request.Headers.TryGetValues("If-None-Match", out var tags) ? $", unless still {string.Join(" ", tags)}" : "";
-        Requests.Add($"{request.Method} {url} ({authorization}, accepts {request.Headers.Accept}{held})");
+        lock (Requests)
+        {
+            Requests.Add($"{request.Method} {url} ({authorization}, accepts {request.Headers.Accept}{held})");
+        }
+
         var response = answers.TryGetValue(url, out var answer)
             ? answer(request)
             : new(System.Net.HttpStatusCode.NotFound);

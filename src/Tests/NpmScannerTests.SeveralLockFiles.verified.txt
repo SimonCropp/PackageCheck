@@ -1,0 +1,10 @@
+﻿{
+  asked:
+widget 1.1.0
+widget 1.2.0
+widget 1.3.0,
+  transitive:
+widget 1.1.0
+widget 1.2.0
+widget 1.3.0
+}

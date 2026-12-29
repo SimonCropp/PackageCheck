@@ -1,0 +1,12 @@
+﻿{
+  asked:
+gadget 1.9.0
+widget 1.4.2
+note: package.json asks for packages its lock file does not have, so these were not measured: sprocket,
+  transitive:
+gadget 1.9.0
+gadget 2.3.0 (transitive)
+widget 0.9.4 (transitive)
+widget 1.4.2
+note: package.json asks for packages its lock file does not have, so these were not measured: sprocket
+}

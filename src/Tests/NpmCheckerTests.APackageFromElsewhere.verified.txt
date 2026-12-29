@@ -1,0 +1,53 @@
+﻿{
+  sameFile: Pass, Declared, Active, None: ,
+  anotherFile: Unknown, Unknown, Unknown, Unknown: PC002 the package comes from https://npm.example.com and not from npm, so it was not measured,
+  noTelling: {
+    Id: widget,
+    Version: 1.0.0,
+    Release: {
+      Verdict: Unknown,
+      ComparedWith: null,
+      Findings: [
+        {
+          Rule: PC002,
+          Message: the package comes from https://npm.example.com and not from npm, so it was not measured,
+          IsNote: false
+        }
+      ]
+    },
+    Integrity: {
+      Level: Unknown,
+      Findings: [
+        {
+          Rule: PC002,
+          Message: the package comes from https://npm.example.com and not from npm, so it was not measured,
+          IsNote: false
+        }
+      ]
+    },
+    Stewardship: {
+      State: Unknown,
+      Findings: [
+        {
+          Rule: PC002,
+          Message: the package comes from https://npm.example.com and not from npm, so it was not measured,
+          IsNote: false
+        }
+      ]
+    },
+    Exposure: {
+      Level: Unknown,
+      Findings: [
+        {
+          Rule: PC002,
+          Message: the package comes from https://npm.example.com and not from npm, so it was not measured,
+          IsNote: false
+        }
+      ]
+    },
+    Ecosystem: Npm,
+    Facts: null,
+    Published: null
+  },
+  notOnNpm: Unknown, Unknown, Unknown, Unknown: PC001 the package is not on npm
+}

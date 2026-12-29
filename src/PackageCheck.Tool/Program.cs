@@ -22,7 +22,9 @@ if (options.Help)
     return 0;
 }
 
-using var feed = new NuGetFeed(cacheDirectory: options.NoCache ? null : FactsCache.DefaultDirectory);
+var directory = options.NoCache ? null : FactsCache.DefaultDirectory;
+using var feed = new NuGetFeed(cacheDirectory: directory);
+using var npm = new NpmFeed(directory);
 using var source = new CancelSource();
 Console.CancelKeyPress += (_, eventArgs) =>
 {
@@ -32,15 +34,24 @@ Console.CancelKeyPress += (_, eventArgs) =>
 
 using var gitHub = options.NoGitHub
     ? null
-    : new GitHubSourceHost(GitHubToken.Find(), options.NoCache ? null : FactsCache.DefaultDirectory);
+    : new GitHubSourceHost(GitHubToken.Find(), directory);
 
 using var malware = options.NoMalwareList
     ? null
-    : new OpenSsfMalwareList(options.NoCache ? null : FactsCache.DefaultDirectory);
+    : new OpenSsfMalwareList(directory);
+
+using var npmMalware = options.NoMalwareList
+    ? null
+    : new NpmMalwareList(directory);
 
 try
 {
-    var runner = new Runner(feed, options.NoCache ? null : FactsCache.Default, Console.Out, host: gitHub, malware: malware, ownerSearch: feed);
+    PackageSource[] sources =
+    [
+        new(feed, malware, _ => new MalwareOwners(_, feed, directory), feed),
+        new(npm, npmMalware, _ => new NpmMalwareOwners(_, npm), npm)
+    ];
+    var runner = new Runner(sources, options.NoCache ? null : FactsCache.Default, Console.Out, host: gitHub);
     return await runner.Run(options, source.Token);
 }
 catch (OperationCanceledException)

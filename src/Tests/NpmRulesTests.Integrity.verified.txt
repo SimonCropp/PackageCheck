@@ -1,0 +1,10 @@
+﻿{
+  attested: Attested: ,
+  attestedAndGone: Declared: PC207 the source repository the package names is not public or no longer exists,
+  attestedAndNotThere: None: PC208 the commit the package names is not in the repository it names,
+  forAnotherRepository: None: PC211 the provenance is for a build of https://github.com/mallory/widget, which is not the repository the package names,
+  saysNothing: Declared: PC212 the provenance does not say which repository and commit the package was built from,
+  withoutProvenance: Declared: PC210 published without provenance, so the commit is only what the publisher says,
+  withoutCommit: None: PC201 the package names a source repository but no commit,
+  withoutRepository: None: PC201 the package names no source repository
+}

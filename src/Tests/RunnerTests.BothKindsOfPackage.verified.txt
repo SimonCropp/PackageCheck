@@ -1,0 +1,140 @@
+﻿{
+  accepted: {
+    Exit: 0,
+    Output:
+1 repository, 3 package versions
+Looked up in a list of 1 malicious package: none in use
+Owners of listed packages still on nuget.org: none
+Looked up in a list of 2 malicious npm packages: none in use
+Owners of npm packages in use who also own a listed one: 1. Packages in use that share one: 1
+
+Release      Pass 2, Hold 1
+Integrity    Attested 1, Declared 2
+Stewardship  Active 3
+Exposure     None 3
+
+Needs attention:
+  npm: gadget 2.0.0: Hold, Declared, Active, None
+    PC116: owner mallory also owns a package listed as malicious: evil (MAL-2025-1)
+
+Alpha: example/package.json has no lock file that says which versions it gets, so these were not measured: unlocked
+Alpha: first snapshot written to {root}/Alpha/packagecheck.verified.md
+    3 packages measured
+
+  },
+  changed: {
+    Exit: 1,
+    Output:
+1 repository, 3 package versions
+Looked up in a list of 1 malicious package: none in use
+Owners of listed packages still on nuget.org: none
+Looked up in a list of 2 malicious npm packages: none in use
+Owners of npm packages in use who also own a listed one: 1. Packages in use that share one: 1
+
+Release      Pass 1, Hold 1, Block 1
+Integrity    Declared 3
+Stewardship  Active 3
+Exposure     None 3
+
+Needs attention:
+  npm: gadget 2.0.0: Hold, Declared, Active, None
+    PC116: owner mallory also owns a package listed as malicious: evil (MAL-2025-1)
+  npm: widget 1.0.1: Block, Declared, Active, None
+    PC143: no longer published by its trusted publisher since 1.0.0: was GitHub Actions, now an account
+    PC121: can now use the network, new in a minor or patch release (since 1.0.0)
+    PC141: traceability to source dropped since 1.0.0: was Attested, now Declared
+    PC190: who publishes the package and what its code can do both changed in this one release
+
+Alpha: example/package.json has no lock file that says which versions it gets, so these were not measured: unlocked
+Alpha: differs from the snapshot. Run again with --accept to keep {root}/Alpha/packagecheck.received.md
+    npm: widget:
+      - Release: Pass
+      - Integrity: Attested
+      - Trusted publisher: GitHub Actions
+      - Run-time code can: nothing notable
+      + Release: Block
+      +   PC143: no longer published by its trusted publisher since 1.0.0: was GitHub Actions, now an account
+      +   PC121: can now use the network, new in a minor or patch release (since 1.0.0)
+      +   PC141: traceability to source dropped since 1.0.0: was Attested, now Declared
+      +   PC190: who publishes the package and what its code can do both changed in this one release
+      + Integrity: Declared
+      +   PC210: published without provenance, so the commit is only what the publisher says
+      + Trusted publisher: none
+      + Run-time code can: use the network
+
+Published fewer than 7 days ago:
+  npm: widget 1.0.1 (2026-11-29)
+
+  },
+  setAside: {
+    Exit: 1,
+    Output:
+1 repository, 3 package versions
+Looked up in a list of 1 malicious package: none in use
+Owners of listed packages still on nuget.org: none
+Looked up in a list of 2 malicious npm packages: none in use
+Owners of npm packages in use who also own a listed one: none
+Malware reports set aside: MAL-2025-1
+Set aside, and naming nothing in use: MAL-2030-1
+
+Release      Pass 2, Block 1
+Integrity    Declared 3
+Stewardship  Active 3
+Exposure     None 3
+
+Needs attention:
+  npm: widget 1.0.1: Block, Declared, Active, None
+    PC143: no longer published by its trusted publisher since 1.0.0: was GitHub Actions, now an account
+    PC121: can now use the network, new in a minor or patch release (since 1.0.0)
+    PC141: traceability to source dropped since 1.0.0: was Attested, now Declared
+    PC190: who publishes the package and what its code can do both changed in this one release
+
+Alpha: example/package.json has no lock file that says which versions it gets, so these were not measured: unlocked
+Alpha: differs from the snapshot. Run again with --accept to keep {root}/Alpha/packagecheck.received.md
+    npm: gadget:
+      - Release: Hold
+      -   PC116: owner mallory also owns a package listed as malicious: evil (MAL-2025-1)
+      + Release: Pass
+    npm: widget:
+      - Release: Pass
+      - Integrity: Attested
+      - Trusted publisher: GitHub Actions
+      - Run-time code can: nothing notable
+      + Release: Block
+      +   PC143: no longer published by its trusted publisher since 1.0.0: was GitHub Actions, now an account
+      +   PC121: can now use the network, new in a minor or patch release (since 1.0.0)
+      +   PC141: traceability to source dropped since 1.0.0: was Attested, now Declared
+      +   PC190: who publishes the package and what its code can do both changed in this one release
+      + Integrity: Declared
+      +   PC210: published without provenance, so the commit is only what the publisher says
+      + Trusted publisher: none
+      + Run-time code can: use the network
+
+  },
+  spanning: {
+    Exit: 0,
+    Output:
+1 repository, 3 package versions
+Looked up in a list of 2 malicious npm packages: none in use
+Owners of npm packages in use who also own a listed one: 1. Packages in use that share one: 1
+
+Release      Pass 1, Hold 1, Block 1
+Integrity    Declared 3
+Stewardship  Active 3
+Exposure     None 3
+
+Needs attention:
+  npm: gadget 2.0.0: Hold, Declared, Active, None
+    PC116: owner mallory also owns a package listed as malicious: evil (MAL-2025-1)
+  npm: widget 1.0.1: Block, Declared, Active, None
+    PC143: no longer published by its trusted publisher since 1.0.0: was GitHub Actions, now an account
+    PC121: can now use the network, new in a minor or patch release (since 1.0.0)
+    PC141: traceability to source dropped since 1.0.0: was Attested, now Declared
+    PC190: who publishes the package and what its code can do both changed in this one release
+
+Alpha: example/package.json has no lock file that says which versions it gets, so these were not measured: unlocked
+all.verified.md: first snapshot written to {root}/all.verified.md
+    3 packages measured
+
+  }
+}

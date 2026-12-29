@@ -1,8 +1,10 @@
 namespace PackageCheck;
 
 /// <summary>
-/// Places a version on the ladder from "no stated source" to "every assembly traces to the stated commit".
-/// nuget.org publishes no build attestations, so the ladder cannot yet go higher than that for NuGet.
+/// Places a version on the ladder from "no stated source" to "every assembly traces to the stated commit",
+/// and to "a build service signed what it was built from". nuget.org publishes no build attestations, so
+/// a NuGet package cannot yet get to the last. JavaScript has nothing in it that traces it to source, so
+/// for an npm package the last is the only way past what its publisher says of it.
 /// </summary>
 static class IntegrityRules
 {
@@ -27,9 +29,12 @@ static class IntegrityRules
         if (!check.Repository.Public)
         {
             Finding finding = new("PC207", "the source repository the package names is not public or no longer exists");
-            return claimed.Level == IntegrityLevel.SourceLinked
-                ? new(IntegrityLevel.Declared, [finding])
-                : new(claimed.Level, [.. claimed.Findings, finding]);
+            if (claimed.Level is IntegrityLevel.SourceLinked or IntegrityLevel.Attested)
+            {
+                return new(IntegrityLevel.Declared, [finding]);
+            }
+
+            return new(claimed.Level, [.. claimed.Findings, finding]);
         }
 
         return claimed;
@@ -41,6 +46,11 @@ static class IntegrityRules
         if (facts == null)
         {
             return new(IntegrityLevel.Unknown, [new("PC200", "the package could not be read")]);
+        }
+
+        if (facts.Npm != null)
+        {
+            return ClaimedOnNpm(facts, facts.Npm);
         }
 
         var source = facts.Source;
@@ -56,13 +66,57 @@ static class IntegrityRules
 
         if (facts.Repository == null || facts.Commit == null)
         {
-            var missing = facts.Repository == null
-                ? "the package names no source repository"
-                : "the package names a source repository but no commit";
-            return new(IntegrityLevel.None, [new("PC201", missing)]);
+            return Undeclared(facts);
         }
 
         return new(IntegrityLevel.Declared, MissingForSourceLinked(facts).ToList());
+    }
+
+    static Integrity Undeclared(PackageFacts facts)
+    {
+        var missing = facts.Repository == null
+            ? "the package names no source repository"
+            : "the package names a source repository but no commit";
+        return new(IntegrityLevel.None, [new("PC201", missing)]);
+    }
+
+    static Integrity ClaimedOnNpm(PackageFacts facts, NpmFacts npm)
+    {
+        var provenance = npm.Provenance;
+        // A statement about something else is worse than none, the same as a commit that is not there
+        if (provenance is {NamesPackage: false})
+        {
+            return new(IntegrityLevel.None, [new("PC211", "the provenance does not name the file npm has")]);
+        }
+
+        if (provenance?.Repository is { } built &&
+            facts.Repository != null &&
+            !string.Equals(built, facts.Repository, StringComparison.OrdinalIgnoreCase))
+        {
+            return new(IntegrityLevel.None, [new("PC211", $"the provenance is for a build of {built}, which is not the repository the package names")]);
+        }
+
+        if (provenance is {Repository: not null, Commit: not null})
+        {
+            return new(IntegrityLevel.Attested, []);
+        }
+
+        if (facts.Repository == null || facts.Commit == null)
+        {
+            return Undeclared(facts);
+        }
+
+        var finding = new Finding("PC210", "published without provenance, so the commit is only what the publisher says");
+        if (npm.ProvenanceMissing)
+        {
+            finding = new("PC212", "npm lists provenance for this version and does not have it");
+        }
+        else if (provenance != null)
+        {
+            finding = new("PC212", "the provenance does not say which repository and commit the package was built from");
+        }
+
+        return new(IntegrityLevel.Declared, [finding]);
     }
 
     // Worded without counts, so that adding a target framework does not reword the finding
@@ -103,6 +157,7 @@ static class IntegrityRules
             IntegrityLevel.None => 1,
             IntegrityLevel.Declared => 2,
             IntegrityLevel.SourceLinked => 3,
+            IntegrityLevel.Attested => 4,
             _ => 0
         };
 }

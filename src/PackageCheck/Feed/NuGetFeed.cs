@@ -192,7 +192,7 @@ public sealed class NuGetFeed :
         }
 
         var resource = await Resource<FindPackageByIdResource>(cancel);
-        var stream = TempStream();
+        var stream = TempFile.Create();
         try
         {
             if (!await resource.CopyNupkgToStreamAsync(id, parsed, stream, packages, NullLogger.Instance, cancel))
@@ -222,7 +222,7 @@ public sealed class NuGetFeed :
         }
 
         response.EnsureSuccessStatusCode();
-        var stream = TempStream();
+        var stream = TempFile.Create();
         try
         {
             await response.Content.CopyToAsync(stream, cancel);
@@ -328,16 +328,6 @@ public sealed class NuGetFeed :
             throw new HttpRequestException($"nuget.org's search could not be asked who owns what ({exception.Message}). Run again later, or pass --no-owner-search.", exception);
         }
     }
-
-    // Downloads are read once and thrown away: what is kept is the facts read from them
-    static FileStream TempStream() =>
-        new(
-            Path.Combine(Path.GetTempPath(), $"packagecheck-{Guid.NewGuid():N}.tmp"),
-            FileMode.CreateNew,
-            FileAccess.ReadWrite,
-            FileShare.None,
-            81920,
-            FileOptions.DeleteOnClose | FileOptions.Asynchronous);
 
     public void Dispose()
     {

@@ -3,19 +3,28 @@
     {
       Id: Verify,
       Version: 33.9.4,
-      Transitive: false
+      Ecosystem: NuGet,
+      Transitive: false,
+      Source: null,
+      Hash: null
     }
   ],
   transitive: [
     {
       Id: Argon,
       Version: 0.41.0,
-      Transitive: true
+      Ecosystem: NuGet,
+      Transitive: true,
+      Source: null,
+      Hash: null
     },
     {
       Id: Verify,
       Version: 33.9.4,
-      Transitive: false
+      Ecosystem: NuGet,
+      Transitive: false,
+      Source: null,
+      Hash: null
     }
   ]
 }

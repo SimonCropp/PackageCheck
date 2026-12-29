@@ -1,0 +1,22 @@
+﻿{
+  asked:
+widget 1.4.2
+note: a ## b is not a name npm allows, so it was not measured
+note: binary/bun.lockb is in the binary form bun used before 1.2, which is not read. Running 'bun install --save-text-lockfile' writes one that is.
+note: binary/package.json has no lock file that says which versions it gets, so these were not measured: widget
+note: conflict-pnpm/package.json has no lock file that says which versions it gets, so these were not measured: widget
+note: conflict-pnpm/pnpm-lock.yaml could not be read
+note: conflict/package-lock.json could not be read
+note: conflict/package.json has no lock file that says which versions it gets, so these were not measured: widget
+note: stale/package.json asks for packages its lock file does not have, so these were not measured: added-since,
+  transitive:
+widget 1.4.2
+note: a ## b is not a name npm allows, so it was not measured
+note: binary/bun.lockb is in the binary form bun used before 1.2, which is not read. Running 'bun install --save-text-lockfile' writes one that is.
+note: binary/package.json has no lock file that says which versions it gets, so these were not measured: widget
+note: conflict-pnpm/package.json has no lock file that says which versions it gets, so these were not measured: widget
+note: conflict-pnpm/pnpm-lock.yaml could not be read
+note: conflict/package-lock.json could not be read
+note: conflict/package.json has no lock file that says which versions it gets, so these were not measured: widget
+note: stale/package.json asks for packages its lock file does not have, so these were not measured: added-since
+}

@@ -30,10 +30,10 @@ public class SnapshotTests
             ReleaseVerdict.Hold,
             new("PC101", "owner added since 3.0.0: newcomer"),
             new("PC130", "new dependency since 3.0.0: Acme.Core")
+                {
+                    IsNote = true
+                }) with
             {
-                IsNote = true
-            }) with
-        {
             Exposure = new(
                 ExposureLevel.High,
                 [
@@ -63,6 +63,72 @@ public class SnapshotTests
             ["Acme.Gadget"] = ["One", "Two", "Three", "Four", "Five", "Six"]
         };
         return Verify(SnapshotRenderer.Render(Sample(), usedBy), "md");
+    }
+
+    static PackageMeasure FromNpm(string id, NpmFacts npm, params Capability[] install)
+    {
+        var measure = Measure(id, "1.0.0");
+        return measure with
+        {
+            Ecosystem = Ecosystem.Npm,
+            Facts = measure.Facts! with
+            {
+                Dependencies = ["react"],
+                RuntimeCapabilities = [Capability.AssemblyLoading],
+                BuildHooks = install.Length == 0 ? [] : [BuildHook.PostInstall],
+                BuildActions = install.Length == 0 ? [] : [BuildAction.RunsCommands],
+                ToolCapabilities = install,
+                Npm = npm
+            }
+        };
+    }
+
+    static PackageMeasure[] NpmSample() =>
+    [
+        // Two packages to npm, and one to everything that ignores case
+        FromNpm("jQuery", new()),
+        FromNpm("jquery", new()
+        {
+            UnreadCode = true
+        }),
+        FromNpm(
+            "@acme/widget",
+            new()
+            {
+                TrustedPublisher = "GitHub Actions",
+                OutsideDependencies = ["from-git (from https://github.com/acme/from-git)"]
+            },
+            Capability.Network)
+    ];
+
+    [Test]
+    public Task RenderNpm() =>
+        Verify(SnapshotRenderer.Render(NpmSample()), "md");
+
+    [Test]
+    public Task RenderBothKinds()
+    {
+        var usedBy = new Dictionary<string, IReadOnlyList<string>>(EcosystemText.TitleComparer)
+        {
+            // The same name, and nothing to do with each other
+            ["jQuery"] = ["Alpha"],
+            ["npm: jQuery"] = ["Beta"],
+            ["npm: jquery"] = ["Gamma"]
+        };
+        return Verify(SnapshotRenderer.Render([.. NpmSample(), Measure("jQuery", "3.7.1")], usedBy), "md");
+    }
+
+    [Test]
+    public Task DescribeNpmChanges()
+    {
+        var before = SnapshotRenderer.Render([FromNpm("jquery", new()), Measure("Acme.Widget", "1.0.0")]);
+        var after = SnapshotRenderer.Render(NpmSample());
+        return Verify(
+            new
+            {
+                first = SnapshotDiff.Describe(null, after),
+                changes = SnapshotDiff.Describe(before, after)
+            });
     }
 
     // A version number appears only when two versions of one package are in use and measure differently
