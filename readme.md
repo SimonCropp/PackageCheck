@@ -612,6 +612,29 @@ Run over one package that is not on the list, and whose owner also owns a packag
  * What a program that an install script starts goes on to do is not known. A script run with `node` is read, `node-gyp` is recorded as a native build, and anything else is recorded as running commands.
 
 
+## Other tools
+
+Most tools in this area ask whether a package is malicious, or known to be vulnerable. PackageCheck asks whether it is still the package that was accepted. The two go together, and neither replaces the other.
+
+| Tool | NuGet | npm | In common with PackageCheck | Where it differs |
+| --- | --- | --- | --- | --- |
+| [Socket](https://docs.socket.dev/docs/issues-list) | Yes | Yes | What the code can do, install scripts, known malware, changes of owner | A hosted service, with a GitHub app and a command line tool. Also looks for malware nobody has reported yet. Its alerts for a new author and for unstable ownership cover npm and not NuGet |
+| [GuardDog](https://github.com/DataDog/guarddog) | No | Yes | What the code can do. For npm, also an install script, a dependency or a loss of provenance that earlier versions did not have | Looks for signs of malice, and gives a score from 0 to 10. Also reads PyPI, Go, Rust and RubyGems packages |
+| [nuget-audit](https://jzuras.github.io/nuget-audit/) | Yes | No | Verified owners, build-time code, versions published recently, a list of accepted packages kept in a file | Compares with the owners and versions on that list, and not with the release before. Does not look at what the code can do |
+| [lockvet](https://github.com/matteo-sung/lockvet) | Yes | Yes | Compares the old version with the new one: advisories, versions published recently, and for npm added install scripts and lost provenance | Explains the change to a lock file from what registries say, and never downloads a package |
+| [bomdrift](https://github.com/Metbcy/bomdrift) | In part | Yes | Compares before and after: advisories, names that imitate another package, and for npm a change of maintainers | Compares two SBOMs. Leaves reading the code to other tools. Its checks of registry data do not cover NuGet |
+| [dependency-review-action](https://github.com/actions/dependency-review-action) | Yes | Yes | The advisories a pull request brings in | Also applies rules about licenses and shows OpenSSF Scorecard results. Does not look inside a package |
+| [Capslock](https://github.com/google/capslock) | No | No | What the code can do, compared with an earlier result kept in a file | Go packages only |
+
+This was taken from the pages and source of each project in December 2026. None of the tools was run, and one may do more than its pages say. nuget-audit, lockvet and bomdrift were all started in 2026.
+
+**For known advisories** there is probably something in place already: [NuGetAudit](https://learn.microsoft.com/en-us/nuget/concepts/auditing-packages) runs as part of a restore, and [`npm audit`](https://docs.npmjs.com/cli/v11/commands/npm-audit) and [OSV-Scanner](https://github.com/google/osv-scanner) do the same job. [Exposure](#exposure) answers that question too, so it can be read next to the other three answers, and is no reason on its own to use PackageCheck.
+
+**For a package that is new**, and that nobody has reported, use one of the tools that look for malice. [Most known NuGet malware](#known-malware) was that, and there is no release before it to compare with. PackageCheck shows such a package as a new section in the snapshot, with who owns it and what its code can do, and leaves the judgment to whoever accepts it.
+
+**For a package already in use**, PackageCheck compares each release with the one before it: who owns and signs it, where its source is, what runs in a build or an install, and what its code can do. It does this for NuGet and npm alike, on the machine it is run on and without an account. What was accepted is a file in the repository, so a change to it is reviewed like any other.
+
+
 ## The library
 
 The tool is a thin layer over the `PackageCheck` package.
