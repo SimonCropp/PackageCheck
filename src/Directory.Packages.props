@@ -4,7 +4,7 @@
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
   <ItemGroup>
-    <PackageVersion Include="Acornima" Version="1.9.6" />
+    <PackageVersion Include="Acornima" Version="1.9.7" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
     <PackageVersion Include="NuGet.Protocol" Version="8.0.1" />
     <PackageVersion Include="ProjectDefaults" Version="1.0.197" />
