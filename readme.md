@@ -1,5 +1,9 @@
 # PackageCheck
 
+[![Build status](https://github.com/SimonCropp/PackageCheck/actions/workflows/build.yml/badge.svg)](https://github.com/SimonCropp/PackageCheck/actions/workflows/build.yml)
+[![NuGet Status](https://img.shields.io/nuget/v/PackageCheck.svg)](https://www.nuget.org/packages/PackageCheck/)
+[![NuGet Status](https://img.shields.io/nuget/v/PackageCheck.Tool.svg)](https://www.nuget.org/packages/PackageCheck.Tool/)
+
 Measures the NuGet and npm packages a repository uses and snapshots the result, so a package whose measure changes shows up as a diff in a pull request or a failed scheduled run.
 
 There is no score. A single number hides which of several unrelated things went wrong, and rewards whatever is cheap to count. PackageCheck gives four separate answers for each package, each with the findings that decided it:
