@@ -52,16 +52,19 @@ public class RunnerTests
         IMalwareList? malware = null,
         FactsCache? cache = null,
         IOwnerSearch? ownerSearch = null,
-        IReadOnlyList<PackageSource>? more = null)
+        IReadOnlyList<PackageSource>? more = null,
+        Cancel cancel = default)
     {
         var output = new StringWriter();
         var time = new FixedTime(now);
         var source = new PackageSource(feed, malware, _ => new MalwareOwners(_, feed, cache?.Directory, time), ownerSearch);
         var runner = new Runner([source, .. more ?? []], cache, output, time, host);
-        var exit = await runner.Run(options with
-        {
-            Paths = [directory.Path]
-        });
+        var exit = await runner.Run(
+            options with
+            {
+                Paths = [directory.Path]
+            },
+            cancel);
         return new(exit, output.ToString().Replace(directory.Path, "{root}").Replace('\\', '/'));
     }
 
@@ -470,6 +473,64 @@ public class RunnerTests
 
         await Assert.That(File.Exists(Path.Combine(directory.Path, "Alpha", SnapshotStore.DefaultFileName))).IsFalse();
         await Verify(result);
+    }
+
+    // HttpClient reports a request that took too long as one that was cancelled. Nobody stopped the run,
+    // so it has to say which package it could not measure.
+    [Test]
+    public async Task ARequestThatTimesOutStopsNoRun()
+    {
+        using var directory = new TempDirectory();
+        AddRepository(
+            directory,
+            "Alpha",
+            """
+            <PackageVersion Include="Acme.Widget" Version="1.1.0" />
+            <PackageVersion Include="Acme.Gadget" Version="3.0.1" />
+            """);
+        using var client = new HttpClient(new StalledHandler())
+        {
+            Timeout = TimeSpan.FromMilliseconds(50)
+        };
+        var feed = Feed();
+        feed.Answering = (id, cancel) => id == "Acme.Gadget" ? client.GetAsync("https://example.com", cancel) : Task.CompletedTask;
+
+        var measured = await Run(directory, feed, new());
+        var history = await Run(directory, feed, new() { History = 5 });
+
+        await Assert.That(measured.Exit).IsEqualTo(2);
+        await Assert.That(measured.Output).Contains("Could not measure:");
+        await Assert.That(measured.Output).Contains("Acme.Gadget 3.0.1: ");
+        await Assert.That(measured.Output).DoesNotContain("Acme.Widget 1.1.0: ");
+        await Assert.That(history.Exit).IsEqualTo(0);
+        await Assert.That(history.Output).Contains("Could not be read:");
+        await Assert.That(history.Output).Contains("Acme.Gadget: ");
+    }
+
+    [Test]
+    public async Task ARunThatIsStoppedStops()
+    {
+        using var directory = new TempDirectory();
+        AddRepository(directory, "Alpha", """<PackageVersion Include="Acme.Widget" Version="1.1.0" />""");
+        using var source = new CancelSource();
+        var feed = Feed();
+        feed.Answering = (_, cancel) =>
+        {
+            source.Cancel();
+            return Task.Delay(Timeout.Infinite, cancel);
+        };
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => Run(directory, feed, new(), cancel: source.Token));
+    }
+
+    class StalledHandler :
+        HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, Cancel cancel)
+        {
+            await Task.Delay(Timeout.Infinite, cancel);
+            return new();
+        }
     }
 
     // The back-test: every release the feed has, judged against the one before it

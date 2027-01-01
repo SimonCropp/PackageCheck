@@ -50,7 +50,7 @@ class HistoryRun(IPackageFeed feed, PackageChecker checker, TextWriter output)
                         measures.Add(await checker.Check(package.Id, release, token));
                     }
                 }
-                catch (Exception exception) when (exception is not OperationCanceledException)
+                catch (Exception exception) when (exception is not OperationCanceledException || !token.IsCancellationRequested)
                 {
                     failures.Add($"{package.Id}: {exception.Message}");
                 }

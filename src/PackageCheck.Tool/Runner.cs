@@ -42,7 +42,7 @@ class Runner(
             .SelectMany(_ => _.Packages)
             .DistinctBy(Key)
             .ToList();
-        output.WriteLine($"{Count(repositories.Count, "repository", "repositories")}, {Count(wanted.Count, "package version", "package versions")}");
+        await output.WriteLineAsync($"{Count(repositories.Count, "repository", "repositories")}, {Count(wanted.Count, "package version", "package versions")}", cancel);
 
         // Nothing is asked about a kind of package that is not in use
         var measurers = sources
@@ -53,7 +53,7 @@ class Runner(
         {
             if (measurers.Count == 0)
             {
-                output.WriteLine("Nothing to compare");
+                await output.WriteLineAsync("Nothing to compare", cancel);
             }
 
             foreach (var (ecosystem, measurer) in measurers.OrderBy(_ => _.Key))
@@ -83,7 +83,7 @@ class Runner(
                 {
                     measures[Key(package)] = await measurers[package.Ecosystem].Checker.Check(package, token);
                 }
-                catch (Exception exception) when (exception is not OperationCanceledException)
+                catch (Exception exception) when (exception is not OperationCanceledException || !token.IsCancellationRequested)
                 {
                     failures.Add(($"{package.Ecosystem.Title(package.Id)} {package.Version}", exception.Message));
                 }
@@ -92,8 +92,8 @@ class Runner(
         // A snapshot written from part of the answer would show packages vanishing that have not
         if (!failures.IsEmpty)
         {
-            output.WriteLine();
-            output.WriteLine("Could not measure:");
+            await output.WriteLineAsync(cancel);
+            await output.WriteLineAsync("Could not measure:", cancel);
             // One cause, such as a request limit, stops many packages at once and is said once
             foreach (var cause in failures.GroupBy(_ => _.Message).OrderBy(_ => _.Key, StringComparer.Ordinal))
             {
@@ -104,10 +104,10 @@ class Runner(
                 var named = packages.Count <= 3
                     ? string.Join(", ", packages)
                     : $"{string.Join(", ", packages.Take(3))} and {packages.Count - 3} more";
-                output.WriteLine($"  {named}: {cause.Key}");
+                await output.WriteLineAsync($"  {named}: {cause.Key}", cancel);
             }
 
-            output.WriteLine("No snapshot was written or compared.");
+            await output.WriteLineAsync("No snapshot was written or compared.", cancel);
             return 2;
         }
 
@@ -138,7 +138,7 @@ class Runner(
         WriteSummary(all, options.Verbose);
 
         var differs = false;
-        output.WriteLine();
+        await output.WriteLineAsync(cancel);
         if (options.Snapshot != null)
         {
             var usedBy = repositories
@@ -154,7 +154,7 @@ class Runner(
                     EcosystemText.TitleComparer);
             foreach (var repository in repositories)
             {
-                WriteNotes(repository);
+                await WriteNotes(repository);
             }
 
             var result = await SnapshotStore.Compare(options.Snapshot, SnapshotRenderer.Render(all, usedBy), options.Accept, cancel);
@@ -166,14 +166,14 @@ class Runner(
             {
                 foreach (var id in repository.Unresolved)
                 {
-                    output.WriteLine($"{repository.Name}: version of {id} could not be worked out, so it was not measured");
+                    await output.WriteLineAsync($"{repository.Name}: version of {id} could not be worked out, so it was not measured", cancel);
                 }
 
-                WriteNotes(repository);
+                await WriteNotes(repository);
 
                 if (repository.Packages.Count == 0)
                 {
-                    output.WriteLine($"{repository.Name}: no packages found");
+                    await output.WriteLineAsync($"{repository.Name}: no packages found", cancel);
                     continue;
                 }
 
@@ -211,7 +211,7 @@ class Runner(
         {
             var listed = measures.Count(_ => _.MalwareFindings().Any());
             var known = Count(await malware.CountPackages(cancel), $"{kind} package", $"{kind} packages");
-            output.WriteLine($"Looked up in a list of {known}: {(listed == 0 ? "none in use" : $"{listed} in use")}");
+            await output.WriteLineAsync($"Looked up in a list of {known}: {(listed == 0 ? "none in use" : $"{listed} in use")}", cancel);
         }
 
         if (measurer.Owners is { } owners)
@@ -224,7 +224,7 @@ class Runner(
                     ? $"{known}, none with a package in use"
                     : $"{known}. Packages in use that share one: {sharing}";
             // Of the npm packages on the list, only those that owners of packages in use have are known
-            output.WriteLine($"{(isNpm ? "Owners of npm packages in use who also own a listed one" : "Owners of listed packages still on nuget.org")}: {found}");
+            await output.WriteLineAsync($"{(isNpm ? "Owners of npm packages in use who also own a listed one" : "Owners of listed packages still on nuget.org")}: {found}", cancel);
         }
     }
 
@@ -254,16 +254,16 @@ class Runner(
         }
     }
 
-    void WriteNotes(RepositoryPackages repository)
+    async Task WriteNotes(RepositoryPackages repository)
     {
         foreach (var note in repository.Notes.Take(noteLimit))
         {
-            output.WriteLine($"{repository.Name}: {note}");
+            await  output.WriteLineAsync($"{repository.Name}: {note}");
         }
 
         if (repository.Notes.Count > noteLimit)
         {
-            output.WriteLine($"{repository.Name}: and {repository.Notes.Count - noteLimit} more like these");
+            await output.WriteLineAsync($"{repository.Name}: and {repository.Notes.Count - noteLimit} more like these");
         }
     }
 

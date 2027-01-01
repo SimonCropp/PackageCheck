@@ -24,8 +24,8 @@ public sealed class NuGetFeed :
     readonly CachedHttp http;
     readonly CachedHttp search;
     readonly string globalPackages;
-    readonly ConcurrentDictionary<string, Lazy<Task<IReadOnlyList<VersionInfo>>>> versions = new(StringComparer.OrdinalIgnoreCase);
-    readonly ConcurrentDictionary<string, Lazy<Task<SearchResults>>> searches = new(StringComparer.OrdinalIgnoreCase);
+    readonly ConcurrentDictionary<string, Shared<IReadOnlyList<VersionInfo>>> versions = new(StringComparer.OrdinalIgnoreCase);
+    readonly ConcurrentDictionary<string, Shared<SearchResults>> searches = new(StringComparer.OrdinalIgnoreCase);
 
     /// <param name="source">The feed's service index.</param>
     /// <param name="cacheDirectory">
@@ -45,7 +45,7 @@ public sealed class NuGetFeed :
     }
 
     public Task<IReadOnlyList<VersionInfo>> GetVersions(string id, Cancel cancel = default) =>
-        versions.GetOrAdd(id, _ => new(() => LoadVersions(_, cancel))).Value;
+        versions.GetOrAdd(id, _ => new()).Get(_ => LoadVersions(id, _), cancel);
 
     async Task<IReadOnlyList<VersionInfo>> LoadVersions(string id, Cancel cancel)
     {
@@ -303,7 +303,7 @@ public sealed class NuGetFeed :
     // Asked once in a run, however many packages want the same answer. A failure is kept as well:
     // asking again for every package would only fail as many times.
     Task<SearchResults> Search(string query, int skip, int take, Cancel cancel) =>
-        searches.GetOrAdd($"{query}|{skip}|{take}", _ => new(() => LoadSearch(query, skip, take, cancel))).Value;
+        searches.GetOrAdd($"{query}|{skip}|{take}", _ => new()).Get(_ => LoadSearch(query, skip, take, _), cancel);
 
     async Task<SearchResults> LoadSearch(string query, int skip, int take, Cancel cancel)
     {

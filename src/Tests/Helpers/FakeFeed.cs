@@ -22,12 +22,22 @@ class FakeFeed :
     public FakeFeed Add(string id, string version, DateTimeOffset published, byte[]? package) =>
         Add(id, new(version, published, true), package);
 
-    public Task<IReadOnlyList<VersionInfo>> GetVersions(string id, Cancel cancel = default)
+    /// <summary>
+    /// When set, runs before the feed says which versions a package has or who owns it, with the id it
+    /// was asked about and the token it was given.
+    /// </summary>
+    public Func<string, Cancel, Task>? Answering { get; set; }
+
+    public async Task<IReadOnlyList<VersionInfo>> GetVersions(string id, Cancel cancel = default)
     {
-        IReadOnlyList<VersionInfo> versions = packages.TryGetValue(id, out var found)
+        if (Answering != null)
+        {
+            await Answering(id, cancel);
+        }
+
+        return packages.TryGetValue(id, out var found)
             ? found.Select(_ => _.Info).ToList()
             : [];
-        return Task.FromResult(versions);
     }
 
     /// <summary>
@@ -107,7 +117,7 @@ class FakeFeed :
     /// </summary>
     public Exception? OwnersFailure { get; set; }
 
-    public Task<PackageOwners?> GetOwners(string id, Cancel cancel = default)
+    public async Task<PackageOwners?> GetOwners(string id, Cancel cancel = default)
     {
         OwnersAsked.Enqueue(id);
         if (OwnersFailure != null)
@@ -115,7 +125,12 @@ class FakeFeed :
             throw OwnersFailure;
         }
 
-        return Task.FromResult(owners.GetValueOrDefault(id));
+        if (Answering != null)
+        {
+            await Answering(id, cancel);
+        }
+
+        return owners.GetValueOrDefault(id);
     }
 }
 

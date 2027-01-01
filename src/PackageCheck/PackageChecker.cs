@@ -33,8 +33,8 @@ public class PackageChecker(
     readonly TimeProvider time = time ?? TimeProvider.System;
     readonly Ecosystem ecosystem = feed.Ecosystem;
     readonly StringComparer ids = feed.Ecosystem.IdComparer();
-    readonly ConcurrentDictionary<string, Lazy<Task<PackageFacts?>>> facts = new(feed.Ecosystem.IdComparer());
-    readonly ConcurrentDictionary<string, Lazy<Task<PackageMeasure>>> measures = new(feed.Ecosystem.IdComparer());
+    readonly ConcurrentDictionary<string, Shared<PackageFacts?>> facts = new(feed.Ecosystem.IdComparer());
+    readonly ConcurrentDictionary<string, Shared<PackageMeasure>> measures = new(feed.Ecosystem.IdComparer());
 
     /// <summary>
     /// The same as asking by id and version, except for a package that does not come from the feed. The
@@ -64,7 +64,7 @@ public class PackageChecker(
     public Task<PackageMeasure> Check(string id, string version, Cancel cancel = default)
     {
         var normalized = NuGetVersion.Parse(version).ToNormalizedString();
-        return measures.GetOrAdd($"{id}/{normalized}", _ => new(() => Measure(id, normalized, cancel))).Value;
+        return measures.GetOrAdd($"{id}/{normalized}", _ => new()).Get(_ => Measure(id, normalized, _), cancel);
     }
 
     Finding[] NotOnFeed() =>
@@ -544,7 +544,7 @@ public class PackageChecker(
     }
 
     Task<PackageFacts?> GetFacts(string id, string version, Cancel cancel) =>
-        facts.GetOrAdd($"{id}/{version}", _ => new(() => ReadFacts(id, version, cancel))).Value;
+        facts.GetOrAdd($"{id}/{version}", _ => new()).Get(_ => ReadFacts(id, version, _), cancel);
 
     async Task<PackageFacts?> ReadFacts(string id, string version, Cancel cancel)
     {

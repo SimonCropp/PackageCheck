@@ -18,9 +18,9 @@ public sealed class NpmFeed :
 
     readonly CachedHttp http;
     readonly CachedHttp search;
-    readonly ConcurrentDictionary<string, Lazy<Task<NpmDocument?>>> documents = new(StringComparer.Ordinal);
-    readonly ConcurrentDictionary<string, Lazy<Task<IReadOnlyList<VersionInfo>>>> versions = new(StringComparer.Ordinal);
-    readonly ConcurrentDictionary<string, Lazy<Task<SearchResults>>> searches = new(StringComparer.OrdinalIgnoreCase);
+    readonly ConcurrentDictionary<string, Shared<NpmDocument?>> documents = new(StringComparer.Ordinal);
+    readonly ConcurrentDictionary<string, Shared<IReadOnlyList<VersionInfo>>> versions = new(StringComparer.Ordinal);
+    readonly ConcurrentDictionary<string, Shared<SearchResults>> searches = new(StringComparer.OrdinalIgnoreCase);
 
     /// <param name="cacheDirectory">
     /// Where to keep what npm says about each package, and what its search says about who owns what. npm is
@@ -46,7 +46,7 @@ public sealed class NpmFeed :
     public Ecosystem Ecosystem => Ecosystem.Npm;
 
     public Task<IReadOnlyList<VersionInfo>> GetVersions(string id, Cancel cancel = default) =>
-        versions.GetOrAdd(id, _ => new(() => LoadVersions(_, cancel))).Value;
+        versions.GetOrAdd(id, _ => new()).Get(_ => LoadVersions(id, _), cancel);
 
     async Task<IReadOnlyList<VersionInfo>> LoadVersions(string id, Cancel cancel)
     {
@@ -99,7 +99,7 @@ public sealed class NpmFeed :
     }
 
     Task<NpmDocument?> GetDocument(string id, Cancel cancel) =>
-        documents.GetOrAdd(id, _ => new(() => LoadDocument(_, cancel))).Value;
+        documents.GetOrAdd(id, _ => new()).Get(_ => LoadDocument(id, _), cancel);
 
     async Task<NpmDocument?> LoadDocument(string id, Cancel cancel)
     {
@@ -328,7 +328,7 @@ public sealed class NpmFeed :
     // Asked once in a run, however many packages want the same answer. A failure is kept as well:
     // asking again for every package would only fail as many times.
     Task<SearchResults> Search(string owner, int skip, int take, Cancel cancel) =>
-        searches.GetOrAdd($"{owner}|{skip}|{take}", _ => new(() => LoadSearch(owner, skip, take, cancel))).Value;
+        searches.GetOrAdd($"{owner}|{skip}|{take}", _ => new()).Get(_ => LoadSearch(owner, skip, take, _), cancel);
 
     async Task<SearchResults> LoadSearch(string owner, int skip, int take, Cancel cancel)
     {

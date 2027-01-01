@@ -27,7 +27,7 @@ dotnet tool install --global PackageCheck.Tool
 packagecheck
 ```
 
-The tool needs .NET, for npm packages as well. It runs neither npm nor any other package manager, and nothing out of a package.
+The tool needs .NET 11 or later, for npm packages as well. It runs neither npm nor any other package manager, and nothing out of a package.
 
 With no arguments the current directory is measured. Given directories, each one that is a git repository is measured, and each one that is not is searched for repositories directly inside it:
 
@@ -274,7 +274,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
 
       # Facts about a package version never change, so they are kept between runs.
       # The malware lists are kept there too, along with who owns the packages on them.
@@ -310,7 +310,7 @@ To watch every repository of an organization from one place, check them out side
 
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
 
       - run: dotnet tool install --global PackageCheck.Tool
 

@@ -14,8 +14,8 @@ public sealed class GitHubSourceHost :
     readonly CachedHttp http;
     readonly bool hasToken;
     readonly string? cacheDirectory;
-    readonly ConcurrentDictionary<string, Lazy<Task<RepositoryState>>> repositories = new(StringComparer.OrdinalIgnoreCase);
-    readonly ConcurrentDictionary<string, Lazy<Task<bool>>> commits = new(StringComparer.OrdinalIgnoreCase);
+    readonly ConcurrentDictionary<string, Shared<RepositoryState>> repositories = new(StringComparer.OrdinalIgnoreCase);
+    readonly ConcurrentDictionary<string, Shared<bool>> commits = new(StringComparer.OrdinalIgnoreCase);
 
     /// <param name="token">A GitHub token. It needs no scopes: only public repositories are asked about.</param>
     /// <param name="cacheDirectory">
@@ -56,12 +56,12 @@ public sealed class GitHubSourceHost :
 
     public async Task<RepositoryState?> GetRepository(string url, Cancel cancel = default)
     {
-        if (RepositoryUrl.GitHub(url) is not (var owner, var name))
+        if (RepositoryUrl.GitHub(url) is not var (owner, name))
         {
             return null;
         }
 
-        return await repositories.GetOrAdd($"{owner}/{name}", _ => new(() => LoadRepository(owner, name, cancel))).Value;
+        return await repositories.GetOrAdd($"{owner}/{name}", _ => new()).Get(_ => LoadRepository(owner, name, _), cancel);
     }
 
     async Task<RepositoryState> LoadRepository(string owner, string name, Cancel cancel)
@@ -93,7 +93,7 @@ public sealed class GitHubSourceHost :
 
     public async Task<bool?> HasCommit(string url, string commit, Cancel cancel = default)
     {
-        if (RepositoryUrl.GitHub(url) is not (var owner, var name))
+        if (RepositoryUrl.GitHub(url) is not var (owner, name))
         {
             return null;
         }
@@ -104,7 +104,7 @@ public sealed class GitHubSourceHost :
             return false;
         }
 
-        return await commits.GetOrAdd($"{owner}/{name}/{commit}", _ => new(() => LoadCommit(owner, name, commit, cancel))).Value;
+        return await commits.GetOrAdd($"{owner}/{name}/{commit}", _ => new()).Get(_ => LoadCommit(owner, name, commit, _), cancel);
     }
 
     async Task<bool> LoadCommit(string owner, string name, string commit, Cancel cancel)
