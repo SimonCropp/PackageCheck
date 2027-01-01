@@ -514,10 +514,10 @@ public class RunnerTests
         AddRepository(directory, "Alpha", """<PackageVersion Include="Acme.Widget" Version="1.1.0" />""");
         using var source = new CancelSource();
         var feed = Feed();
-        feed.Answering = (_, cancel) =>
+        feed.Answering = async (_, cancel) =>
         {
-            source.Cancel();
-            return Task.Delay(Timeout.Infinite, cancel);
+            await source.CancelAsync();
+            await Task.Delay(Timeout.Infinite, cancel);
         };
 
         await Assert.ThrowsAsync<OperationCanceledException>(() => Run(directory, feed, new(), cancel: source.Token));

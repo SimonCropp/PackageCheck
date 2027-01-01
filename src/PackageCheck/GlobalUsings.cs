@@ -1,3 +1,5 @@
+global using System.Buffers.Binary;
+global using System.Formats.Tar;
 global using System.Globalization;
 global using System.IO.Compression;
 global using System.Net.Http;
@@ -8,6 +10,7 @@ global using System.Text.Json;
 global using System.Text.Json.Serialization;
 global using System.Text.RegularExpressions;
 global using System.Xml.Linq;
+global using Acornima;
 global using NuGet.Common;
 global using NuGet.Configuration;
 global using NuGet.Packaging;

@@ -1,5 +1,3 @@
-using System.Formats.Tar;
-
 namespace PackageCheck;
 
 /// <summary>
@@ -140,9 +138,14 @@ sealed class NpmArchive
     }
 
     // How a program or library starts on Windows, on Linux, and on macOS
-    static bool IsNative(ReadOnlySpan<byte> start) =>
+    static bool IsNative(ByteSpan start) =>
         start.StartsWith("MZ"u8) ||
         start.StartsWith("\u007fELF"u8) ||
         (start.Length >= 4 &&
-         System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(start) is 0xFEEDFACE or 0xFEEDFACF or 0xCEFAEDFE or 0xCFFAEDFE or 0xCAFEBABE);
+         BinaryPrimitives.ReadUInt32BigEndian(start) is
+             0xFEEDFACE or
+             0xFEEDFACF or
+             0xCEFAEDFE or
+             0xCFFAEDFE or
+             0xCAFEBABE);
 }
